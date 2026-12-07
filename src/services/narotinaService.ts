@@ -17,9 +17,15 @@ import {
 import { getSupabaseConfig } from './supabaseClient';
 
 /**
- * Interface de serviço multiempresa preparada para integração futura com Supabase.
- * Todos os métodos recebem `companyId` para garantir isolamento por empresa.
- * Nesta fase de interface inicial, opera com dados demonstrativos em memória.
+ * Serviço temporário de demonstração.
+ *
+ * ATENÇÃO:
+ * - Este serviço ainda NÃO consulta nem grava dados no Supabase.
+ * - Os dados retornados abaixo são exclusivamente demonstrativos e ficam em memória.
+ * - Ter VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY configurados não significa que
+ *   a aplicação esteja integrada ao banco.
+ * - A integração real será implementada após autenticação e criação das tabelas
+ *   de clientes, agendamentos, caixa e configurações, com RLS.
  */
 export interface WorkspaceSnapshot {
   settings: CompanySettings;
@@ -33,15 +39,18 @@ export interface WorkspaceSnapshot {
 export const narotinaService = {
   getIntegrationStatus() {
     const cfg = getSupabaseConfig();
+
     return {
       provider: 'supabase' as const,
+      // Indica somente se as variáveis públicas existem no ambiente.
       configured: cfg.isConfigured,
-      mode: cfg.isConfigured ? ('ready' as const) : ('demo' as const),
+      // O serviço abaixo continua usando dados de demonstração até a integração real.
+      mode: 'demo' as const,
     };
   },
 
   async loadWorkspace(companyId: string): Promise<WorkspaceSnapshot> {
-    // Em produção, as consultas ao Supabase filtrarão por `companyId` via RLS e contexto da sessão.
+    // Simula o carregamento para permitir validar a interface sem dados reais.
     await new Promise((resolve) => setTimeout(resolve, 260));
 
     return {
