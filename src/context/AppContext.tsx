@@ -1,0 +1,298 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  AccessRole,
+  Appointment,
+  AppointmentStatus,
+  CashEntry,
+  Client,
+  CompanySettings,
+  NavSection,
+  NotificationItem,
+  RolePermissions,
+  ServiceItem,
+  TeamMember,
+  UserProfile,
+} from '../types/domain';
+import { DEMO_USERS, INITIAL_NOTIFICATIONS, INITIAL_SETTINGS } from '../data/demoData';
+import { narotinaService } from '../services/narotinaService';
+import { getRolePermissions } from '../utils/formatters';
+
+interface AppContextValue {
+  activeSection: NavSection;
+  setActiveSection: (section: NavSection) => void;
+  currentUser: UserProfile;
+  switchPreviewRole: (role: AccessRole) => void;
+  permissions: RolePermissions;
+  isLoading: boolean;
+  error: string | null;
+  reloadWorkspace: () => Promise<void>;
+  settings: CompanySettings;
+  updateSettings: (next: CompanySettings) => void;
+  team: TeamMember[];
+  saveTeamMember: (member: TeamMember) => void;
+  toggleTeamMemberActive: (id: string) => void;
+  services: ServiceItem[];
+  saveService: (service: ServiceItem) => void;
+  toggleServiceActive: (id: string) => void;
+  clients: Client[];
+  saveClient: (client: Client) => void;
+  appointments: Appointment[];
+  createAppointment: (appointment: Omit<Appointment, 'id' | 'companyId'>) => Appointment;
+  updateAppointmentStatus: (id: string, status: AppointmentStatus) => void;
+  updateAppointment: (appointment: Appointment) => void;
+  deleteAppointment: (id: string) => void;
+  cashEntries: CashEntry[];
+  addCashEntry: (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>) => boolean;
+  confirmAppointmentIntoCash: (
+    appointmentId: string,
+    paymentMethod: CashEntry['paymentMethod']
+  ) => boolean;
+  notifications: NotificationItem[];
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  isProfileOpen: boolean;
+  setIsProfileOpen: (open: boolean) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [settings, setSettings] = useState<CompanySettings>(INITIAL_SETTINGS);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+
+  const permissions = useMemo(() => getRolePermissions(currentUser.role), [currentUser.role]);
+
+  const reloadWorkspace = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const snapshot = await narotinaService.loadWorkspace(currentUser.companyId);
+      setSettings(snapshot.settings);
+      setTeam(snapshot.team);
+      setServices(snapshot.services);
+      setClients(snapshot.clients);
+      setAppointments(snapshot.appointments);
+      setCashEntries(snapshot.cashEntries);
+    } catch {
+      setError('Não foi possível carregar os dados da unidade. Tente novamente.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [currentUser.companyId]);
+
+  useEffect(() => {
+    void reloadWorkspace();
+  }, [reloadWorkspace]);
+
+  const switchPreviewRole = useCallback((role: AccessRole) => {
+    const matched = DEMO_USERS.find((u) => u.role === role) ?? DEMO_USERS[0];
+    setCurrentUser(matched);
+  }, []);
+
+  const updateSettings = useCallback((next: CompanySettings) => {
+    setSettings(next);
+  }, []);
+
+  const saveTeamMember = useCallback(
+    (member: TeamMember) => {
+      setTeam((prev) => {
+        const exists = prev.some((item) => item.id === member.id);
+        if (exists) {
+          return prev.map((item) => (item.id === member.id ? member : item));
+        }
+        return [...prev, { ...member, companyId: currentUser.companyId }];
+      });
+    },
+    [currentUser.companyId]
+  );
+
+  const toggleTeamMemberActive = useCallback((id: string) => {
+    setTeam((prev) =>
+      prev.map((member) => (member.id === id ? { ...member, active: !member.active } : member))
+    );
+  }, []);
+
+  const saveService = useCallback(
+    (service: ServiceItem) => {
+      setServices((prev) => {
+        const exists = prev.some((item) => item.id === service.id);
+        if (exists) {
+          return prev.map((item) => (item.id === service.id ? service : item));
+        }
+        return [...prev, { ...service, companyId: currentUser.companyId }];
+      });
+    },
+    [currentUser.companyId]
+  );
+
+  const toggleServiceActive = useCallback((id: string) => {
+    setServices((prev) =>
+      prev.map((service) => (service.id === id ? { ...service, active: !service.active } : service))
+    );
+  }, []);
+
+  const saveClient = useCallback(
+    (client: Client) => {
+      setClients((prev) => {
+        const exists = prev.some((item) => item.id === client.id);
+        if (exists) {
+          return prev.map((item) => (item.id === client.id ? client : item));
+        }
+        return [{ ...client, companyId: currentUser.companyId }, ...prev];
+      });
+    },
+    [currentUser.companyId]
+  );
+
+  const createAppointment = useCallback(
+    (appointment: Omit<Appointment, 'id' | 'companyId'>) => {
+      const created: Appointment = {
+        ...appointment,
+        id: `apt_${Date.now()}`,
+        companyId: currentUser.companyId,
+      };
+      setAppointments((prev) => [...prev, created]);
+      return created;
+    },
+    [currentUser.companyId]
+  );
+
+  const updateAppointmentStatus = useCallback((id: string, status: AppointmentStatus) => {
+    setAppointments((prev) =>
+      prev.map((apt) => (apt.id === id ? { ...apt, status } : apt))
+    );
+  }, []);
+
+  const updateAppointment = useCallback((appointment: Appointment) => {
+    setAppointments((prev) =>
+      prev.map((apt) => (apt.id === appointment.id ? appointment : apt))
+    );
+  }, []);
+
+  const deleteAppointment = useCallback((id: string) => {
+    setAppointments((prev) => prev.filter((apt) => apt.id !== id));
+  }, []);
+
+  const addCashEntry = useCallback(
+    (
+      entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>
+    ): boolean => {
+      if (!permissions.canManageCash) return false;
+      const newEntry: CashEntry = {
+        ...entry,
+        id: `csh_${Date.now()}`,
+        companyId: currentUser.companyId,
+        recordedByUserId: currentUser.id,
+        recordedByName: currentUser.name,
+      };
+      setCashEntries((prev) => [newEntry, ...prev]);
+      return true;
+    },
+    [currentUser.companyId, currentUser.id, currentUser.name, permissions.canManageCash]
+  );
+
+  const confirmAppointmentIntoCash = useCallback(
+    (appointmentId: string, paymentMethod: CashEntry['paymentMethod']): boolean => {
+      if (!permissions.canManageCash) return false;
+      const target = appointments.find((apt) => apt.id === appointmentId);
+      if (!target || target.cashRecorded) return false;
+
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+
+      const newEntry: CashEntry = {
+        id: `csh_${Date.now()}`,
+        companyId: currentUser.companyId,
+        type: 'entrada',
+        description: `Atendimento — ${target.clientName} (${target.serviceName})`,
+        category: 'Serviços',
+        amount: target.price,
+        paymentMethod,
+        occurredAt: `${target.date} ${hh}:${mm}`,
+        recordedByUserId: currentUser.id,
+        recordedByName: currentUser.name,
+        appointmentId: target.id,
+        status: 'lancado',
+      };
+
+      setCashEntries((prev) => [newEntry, ...prev]);
+      setAppointments((prev) =>
+        prev.map((apt) =>
+          apt.id === appointmentId ? { ...apt, cashRecorded: true, status: 'concluido' } : apt
+        )
+      );
+      return true;
+    },
+    [appointments, currentUser.companyId, currentUser.id, currentUser.name, permissions.canManageCash]
+  );
+
+  const markNotificationRead = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, read: true } : item))
+    );
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+  }, []);
+
+  return (
+    <AppContext.Provider
+      value={{
+        activeSection,
+        setActiveSection,
+        currentUser,
+        switchPreviewRole,
+        permissions,
+        isLoading,
+        error,
+        reloadWorkspace,
+        settings,
+        updateSettings,
+        team,
+        saveTeamMember,
+        toggleTeamMemberActive,
+        services,
+        saveService,
+        toggleServiceActive,
+        clients,
+        saveClient,
+        appointments,
+        createAppointment,
+        updateAppointmentStatus,
+        updateAppointment,
+        deleteAppointment,
+        cashEntries,
+        addCashEntry,
+        confirmAppointmentIntoCash,
+        notifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        isProfileOpen,
+        setIsProfileOpen,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp deve ser usado dentro de AppProvider');
+  }
+  return ctx;
+}

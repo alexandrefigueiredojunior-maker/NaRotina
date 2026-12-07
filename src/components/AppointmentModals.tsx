@@ -1,0 +1,419 @@
+import React, { useEffect, useState } from 'react';
+import { Calendar, Clock, Phone, Scissors, User, CheckCircle2, Play, XCircle, AlertTriangle, Wallet } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { Appointment, AppointmentStatus } from '../types/domain';
+import {
+  APPOINTMENT_STATUS_LABELS,
+  formatCurrencyBRL,
+  formatDateBR,
+  formatDuration,
+  minutesToTime,
+  timeToMinutes,
+} from '../utils/formatters';
+import { Avatar } from './ui/Avatar';
+import { Modal } from './ui/Modal';
+import { SlideOver } from './ui/SlideOver';
+
+interface NewAppointmentModalProps {
+  open: boolean;
+  onClose: () => void;
+  defaultDate: string;
+  defaultTime?: string;
+  defaultProfessionalId?: string;
+}
+
+export function NewAppointmentModal({
+  open,
+  onClose,
+  defaultDate,
+  defaultTime = '10:00',
+  defaultProfessionalId,
+}: NewAppointmentModalProps) {
+  const { clients, services, team, createAppointment, currentUser, permissions } = useApp();
+
+  const activeServices = services.filter((s) => s.active);
+  const activeProfessionals = team.filter((m) => m.active && m.serviceIds.length > 0);
+
+  const [clientId, setClientId] = useState('');
+  const [serviceId, setServiceId] = useState('');
+  const [professionalId, setProfessionalId] = useState('');
+  const [date, setDate] = useState(defaultDate);
+  const [startTime, setStartTime] = useState(defaultTime);
+  const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setDate(defaultDate);
+    setStartTime(defaultTime);
+    setClientId(clients[0]?.id ?? '');
+    setServiceId(activeServices[0]?.id ?? '');
+    const initialProf =
+      !permissions.canViewAllSchedules && currentUser.professionalId
+        ? currentUser.professionalId
+        : defaultProfessionalId || activeProfessionals[0]?.id || '';
+    setProfessionalId(initialProf);
+    setNotes('');
+  }, [open, defaultDate, defaultTime, defaultProfessionalId]);
+
+  const selectedService = activeServices.find((s) => s.id === serviceId);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const client = clients.find((c) => c.id === clientId);
+    const service = activeServices.find((s) => s.id === serviceId);
+    if (!client || !service || !professionalId) return;
+
+    createAppointment({
+      date,
+      startTime,
+      durationMinutes: service.durationMinutes,
+      clientId: client.id,
+      clientName: client.name,
+      clientPhone: client.phone,
+      professionalId,
+      serviceId: service.id,
+      serviceName: service.name,
+      price: service.price,
+      commissionPercent: service.defaultCommissionPercent,
+      status: 'agendado',
+      notes: notes.trim() || undefined,
+    });
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Novo agendamento"
+      subtitle="Defina cliente, serviço, profissional e horário."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 mb-1.5">Cliente</label>
+          <select
+            value={clientId}
+            onChange={(e) => setClientId(e.target.value)}
+            required
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+          >
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} — {c.phone}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 mb-1.5">Serviço</label>
+          <select
+            value={serviceId}
+            onChange={(e) => setServiceId(e.target.value)}
+            required
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+          >
+            {activeServices.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({formatDuration(s.durationMinutes)} · {formatCurrencyBRL(s.price)})
+              </option>
+            ))}
+          </select>
+          {selectedService ? (
+            <p className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+              Duração prevista: {formatDuration(selectedService.durationMinutes)} · Valor:{' '}
+              {formatCurrencyBRL(selectedService.price)}
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 mb-1.5">Profissional</label>
+          <select
+            value={professionalId}
+            onChange={(e) => setProfessionalId(e.target.value)}
+            disabled={!permissions.canViewAllSchedules && Boolean(currentUser.professionalId)}
+            required
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none disabled:bg-zinc-100"
+          >
+            {activeProfessionals.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">Data</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">Horário</label>
+            <input
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              min="08:00"
+              max="21:00"
+              step={900}
+              required
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+            Observações (opcional)
+          </label>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+            placeholder="Preferências de corte, horário ou observação para o profissional..."
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+          >
+            Salvar agendamento
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface AppointmentDetailDrawerProps {
+  appointment: Appointment | null;
+  onClose: () => void;
+}
+
+export function AppointmentDetailDrawer({
+  appointment,
+  onClose,
+}: AppointmentDetailDrawerProps) {
+  const { team, updateAppointmentStatus, setActiveSection, permissions, deleteAppointment } =
+    useApp();
+
+  if (!appointment) return null;
+
+  const professional = team.find((m) => m.id === appointment.professionalId);
+  const endMinutes = timeToMinutes(appointment.startTime) + appointment.durationMinutes;
+  const endTime = minutesToTime(endMinutes);
+
+  const handleStatus = (status: AppointmentStatus) => {
+    updateAppointmentStatus(appointment.id, status);
+  };
+
+  return (
+    <SlideOver
+      open={Boolean(appointment)}
+      onClose={onClose}
+      title="Detalhes do agendamento"
+      subtitle={`${formatDateBR(appointment.date)} · ${appointment.startTime} – ${endTime}`}
+    >
+      <div className="space-y-6">
+        {/* Status & Valor */}
+        <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+          <div>
+            <p className="text-xs text-zinc-500">Situação atual</p>
+            <p className="mt-0.5 text-sm font-semibold text-zinc-900">
+              {APPOINTMENT_STATUS_LABELS[appointment.status]}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-zinc-500">Valor do serviço</p>
+            <p className="mt-0.5 font-mono text-base font-semibold text-zinc-900 tabular-nums">
+              {formatCurrencyBRL(appointment.price)}
+            </p>
+          </div>
+        </div>
+
+        {/* Cliente */}
+        <div className="space-y-2.5 border-b border-zinc-200 pb-4">
+          <p className="text-xs font-medium text-zinc-500">Cliente</p>
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100 text-zinc-600">
+              <User className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-zinc-900">{appointment.clientName}</p>
+              <p className="flex items-center gap-1.5 text-xs text-zinc-500 tabular-nums">
+                <Phone className="h-3 w-3" />
+                {appointment.clientPhone}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Serviço e Profissional */}
+        <div className="space-y-3 border-b border-zinc-200 pb-4">
+          <div className="flex items-start gap-3">
+            <Scissors className="h-4 w-4 text-zinc-400 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs text-zinc-500">Serviço</p>
+              <p className="text-sm font-medium text-zinc-900">{appointment.serviceName}</p>
+              <p className="text-xs text-zinc-500 tabular-nums">
+                Duração: {formatDuration(appointment.durationMinutes)} · Comissão prevista:{' '}
+                {appointment.commissionPercent}%
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-1">
+            {professional ? (
+              <Avatar src={professional.avatarUrl} name={professional.name} size="sm" />
+            ) : null}
+            <div>
+              <p className="text-xs text-zinc-500">Profissional</p>
+              <p className="text-sm font-medium text-zinc-900">
+                {professional?.name ?? 'Não definido'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-1">
+            <Calendar className="h-4 w-4 text-zinc-400 shrink-0" />
+            <div className="flex items-center gap-2 text-xs text-zinc-600 tabular-nums">
+              <span>{formatDateBR(appointment.date)}</span>
+              <span aria-hidden="true">·</span>
+              <Clock className="h-3.5 w-3.5 text-zinc-400" />
+              <span>
+                {appointment.startTime} às {endTime}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {appointment.notes ? (
+          <div className="border-b border-zinc-200 pb-4">
+            <p className="text-xs font-medium text-zinc-500">Observações</p>
+            <p className="mt-1 text-sm text-zinc-700">{appointment.notes}</p>
+          </div>
+        ) : null}
+
+        {/* Aviso sobre regra de caixa */}
+        {appointment.status === 'concluido' && !appointment.cashRecorded ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5">
+            <p className="text-xs font-semibold text-amber-900">
+              Atendimento concluído aguardando conferência no caixa
+            </p>
+            <p className="mt-1 text-xs text-amber-800">
+              A conclusão do atendimento não movimenta o caixa automaticamente. O recebimento deve
+              ser lançado por um usuário com permissão financeira.
+            </p>
+            {permissions.canManageCash ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setActiveSection('cash');
+                }}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                Ir para conferência no caixa
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Ações disponíveis */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-medium text-zinc-500">Atualizar situação</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => handleStatus('confirmado')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                appointment.status === 'confirmado'
+                  ? 'border-zinc-900 bg-zinc-900 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Confirmar
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStatus('em_atendimento')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                appointment.status === 'em_atendimento'
+                  ? 'border-zinc-900 bg-zinc-900 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
+              <Play className="h-3.5 w-3.5" />
+              Em atendimento
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStatus('concluido')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                appointment.status === 'concluido'
+                  ? 'border-emerald-700 bg-emerald-700 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Concluir
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStatus('falta')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                appointment.status === 'falta'
+                  ? 'border-amber-700 bg-amber-700 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Falta
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => handleStatus('cancelado')}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50"
+            >
+              <XCircle className="h-3.5 w-3.5" />
+              Cancelar horário
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                deleteAppointment(appointment.id);
+                onClose();
+              }}
+              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
+            >
+              Remover
+            </button>
+          </div>
+        </div>
+      </div>
+    </SlideOver>
+  );
+}

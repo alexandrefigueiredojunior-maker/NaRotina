@@ -1,0 +1,608 @@
+import { useState } from 'react';
+import {
+  Building2,
+  CalendarClock,
+  Check,
+  Clock,
+  MessageSquare,
+  Scissors,
+  Shield,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { narotinaService } from '../services/narotinaService';
+import { formatCurrencyBRL, formatDuration } from '../utils/formatters';
+
+type SettingsTab =
+  | 'company'
+  | 'hours'
+  | 'team'
+  | 'services'
+  | 'booking'
+  | 'whatsapp'
+  | 'system';
+
+const TABS: {
+  id: SettingsTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'company', label: 'Dados da barbearia', icon: Building2 },
+  { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
+  { id: 'team', label: 'Equipe e permissões', icon: Shield },
+  { id: 'services', label: 'Serviços', icon: Scissors },
+  { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
+  { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
+  { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
+];
+
+export function SettingsPage() {
+  const { settings, updateSettings, services, setActiveSection, permissions } = useApp();
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>('company');
+  const [draft, setDraft] = useState(settings);
+  const [savedFeedback, setSavedFeedback] = useState(false);
+
+  const integrationStatus = narotinaService.getIntegrationStatus();
+
+  const handleSave = () => {
+    updateSettings(draft);
+    setSavedFeedback(true);
+    setTimeout(() => setSavedFeedback(false), 2200);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-zinc-900">
+            Configurações
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500">
+            Parâmetros da unidade, regras operacionais, integrações e preferências.
+          </p>
+        </div>
+
+        {permissions.canManageSettings ? (
+          <button
+            type="button"
+            onClick={handleSave}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 whitespace-nowrap shrink-0"
+          >
+            {savedFeedback ? <Check className="h-4 w-4 text-emerald-400" /> : null}
+            {savedFeedback ? 'Alterações salvas' : 'Salvar configurações'}
+          </button>
+        ) : null}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Navegação lateral de seções */}
+        <aside className="lg:col-span-3">
+          <div className="rounded-lg border border-zinc-200 bg-white p-2 space-y-1">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-zinc-900 text-white'
+                      : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Conteúdo da seção selecionada */}
+        <section className="lg:col-span-9 rounded-lg border border-zinc-200 bg-white p-5 sm:p-6">
+          {activeTab === 'company' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Dados da barbearia</h2>
+                <p className="text-xs text-zinc-500">
+                  Identificação exibida no topo do sistema e nos comprovantes de atendimento.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Nome da barbearia
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.company.name}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        company: { ...prev.company, name: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Razão social
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.company.tradeName}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        company: { ...prev.company, tradeName: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">CNPJ</label>
+                  <input
+                    type="text"
+                    value={draft.company.cnpj}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        company: { ...prev.company, cnpj: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Telefone</label>
+                  <input
+                    type="text"
+                    value={draft.company.phone}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        company: { ...prev.company, phone: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Endereço</label>
+                  <input
+                    type="text"
+                    value={draft.company.address}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        company: { ...prev.company, address: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'hours' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">
+                  Horários de funcionamento
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Defina os dias e intervalos de abertura da unidade.
+                </p>
+              </div>
+              <div className="divide-y divide-zinc-100">
+                {draft.openingHours.map((day, idx) => (
+                  <div
+                    key={day.dayIndex}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <label className="flex items-center gap-3 text-sm font-medium text-zinc-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={day.active}
+                        onChange={(e) => {
+                          const nextHours = [...draft.openingHours];
+                          nextHours[idx] = { ...day, active: e.target.checked };
+                          setDraft((prev) => ({ ...prev, openingHours: nextHours }));
+                        }}
+                        className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                      />
+                      <span>{day.label}</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="time"
+                        disabled={!day.active}
+                        value={day.startTime}
+                        onChange={(e) => {
+                          const nextHours = [...draft.openingHours];
+                          nextHours[idx] = { ...day, startTime: e.target.value };
+                          setDraft((prev) => ({ ...prev, openingHours: nextHours }));
+                        }}
+                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:bg-zinc-100"
+                      />
+                      <span className="text-xs text-zinc-400">às</span>
+                      <input
+                        type="time"
+                        disabled={!day.active}
+                        value={day.endTime}
+                        onChange={(e) => {
+                          const nextHours = [...draft.openingHours];
+                          nextHours[idx] = { ...day, endTime: e.target.value };
+                          setDraft((prev) => ({ ...prev, openingHours: nextHours }));
+                        }}
+                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:bg-zinc-100"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'team' ? (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-900">Equipe e permissões</h2>
+                  <p className="text-xs text-zinc-500">
+                    Política de isolamento por papel de acesso na barbearia.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('team')}
+                  className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+                >
+                  Gerenciar equipe
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
+                      <th className="py-2.5 px-3">Recurso</th>
+                      <th className="py-2.5 px-3">Proprietário</th>
+                      <th className="py-2.5 px-3">Gerente</th>
+                      <th className="py-2.5 px-3">Recepcionista</th>
+                      <th className="py-2.5 px-3">Profissional</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100 text-zinc-700">
+                    <tr>
+                      <td className="py-2.5 px-3 font-medium">Agenda completa</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Somente própria</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 px-3 font-medium">Concluir atendimento</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 px-3 font-medium">Movimentar caixa geral</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Não</td>
+                      <td className="py-2.5 px-3">Não</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 px-3 font-medium">Relatórios gerenciais</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Não</td>
+                      <td className="py-2.5 px-3">Não</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 px-3 font-medium">Configurações da unidade</td>
+                      <td className="py-2.5 px-3">Sim</td>
+                      <td className="py-2.5 px-3">Parcial</td>
+                      <td className="py-2.5 px-3">Não</td>
+                      <td className="py-2.5 px-3">Não</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'services' ? (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-900">Serviços cadastrados</h2>
+                  <p className="text-xs text-zinc-500">
+                    Resumo rápido dos serviços e comissões configuradas na unidade.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('services')}
+                  className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+                >
+                  Editar catálogo completo
+                </button>
+              </div>
+              <div className="divide-y divide-zinc-100">
+                {services.map((srv) => (
+                  <div key={srv.id} className="flex items-center justify-between py-3 text-sm">
+                    <div>
+                      <p className="font-medium text-zinc-900">{srv.name}</p>
+                      <p className="text-xs text-zinc-500 tabular-nums">
+                        {formatDuration(srv.durationMinutes)} · Comissão {srv.defaultCommissionPercent}%
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-zinc-900 tabular-nums">
+                      {formatCurrencyBRL(srv.price)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'booking' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Regras de agendamento</h2>
+                <p className="text-xs text-zinc-500">
+                  Parâmetros da grade de horários e janelas de antecedência.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Intervalo padrão da grade (minutos)
+                  </label>
+                  <select
+                    value={draft.bookingRules.slotIntervalMinutes}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        bookingRules: {
+                          ...prev.bookingRules,
+                          slotIntervalMinutes: Number(e.target.value) as 15 | 30 | 60,
+                        },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+                  >
+                    <option value={15}>15 minutos</option>
+                    <option value={30}>30 minutos</option>
+                    <option value={60}>60 minutos</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Antecedência máxima (dias)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={draft.bookingRules.maxAdvanceDays}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        bookingRules: {
+                          ...prev.bookingRules,
+                          maxAdvanceDays: Number(e.target.value) || 30,
+                        },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Prazo mínimo para cancelamento (horas)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={48}
+                    value={draft.bookingRules.cancellationNoticeHours}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        bookingRules: {
+                          ...prev.bookingRules,
+                          cancellationNoticeHours: Number(e.target.value) || 0,
+                        },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums"
+                  />
+                </div>
+              </div>
+              <div className="space-y-3 pt-2">
+                <label className="flex items-center gap-2.5 text-sm text-zinc-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.bookingRules.requireClientPhoneConfirmation}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        bookingRules: {
+                          ...prev.bookingRules,
+                          requireClientPhoneConfirmation: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                  />
+                  <span>Exigir telefone do cliente para confirmar agendamento</span>
+                </label>
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'whatsapp' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Integração com WhatsApp</h2>
+                <p className="text-xs text-zinc-500">
+                  Configuração de confirmações e lembretes automáticos para clientes.
+                </p>
+              </div>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.whatsapp.enabled}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      whatsapp: { ...prev.whatsapp, enabled: e.target.checked },
+                    }))
+                  }
+                  className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                />
+                <span>Ativar envio de lembretes por WhatsApp</span>
+              </label>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Número remetente conectado
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.whatsapp.connectedNumber}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        whatsapp: { ...prev.whatsapp, connectedNumber: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Enviar lembrete antes do horário
+                  </label>
+                  <select
+                    value={draft.whatsapp.sendReminderBeforeMinutes}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        whatsapp: {
+                          ...prev.whatsapp,
+                          sendReminderBeforeMinutes: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+                  >
+                    <option value={60}>1 hora antes</option>
+                    <option value={120}>2 horas antes</option>
+                    <option value={240}>4 horas antes</option>
+                    <option value={1440}>24 horas antes</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  Mensagem padrão do lembrete
+                </label>
+                <textarea
+                  rows={3}
+                  value={draft.whatsapp.templateReminder}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      whatsapp: { ...prev.whatsapp, templateReminder: e.target.value },
+                    }))
+                  }
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'system' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Preferências do sistema</h2>
+                <p className="text-xs text-zinc-500">
+                  Comportamento padrão da interface e arquitetura multiempresa.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Visualização padrão da agenda
+                  </label>
+                  <select
+                    value={draft.preferences.defaultScheduleView}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        preferences: {
+                          ...prev.preferences,
+                          defaultScheduleView: e.target.value as 'day' | 'week' | 'month',
+                        },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+                  >
+                    <option value="day">Diária</option>
+                    <option value="week">Semanal</option>
+                    <option value="month">Mensal</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 text-sm text-zinc-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.preferences.showCancelledInSchedule}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        showCancelledInSchedule: e.target.checked,
+                      },
+                    }))
+                  }
+                  className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                />
+                <span>Exibir agendamentos cancelados na grade da agenda</span>
+              </label>
+
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 space-y-1.5">
+                <p className="text-xs font-semibold text-zinc-900">
+                  Arquitetura preparada para Supabase
+                </p>
+                <p className="text-xs text-zinc-600">
+                  Estado da conexão:{' '}
+                  {integrationStatus.configured
+                    ? 'Variáveis públicas configuradas'
+                    : 'Modo de demonstração com dados locais'}
+                  . O isolamento multiempresa utiliza o identificador da unidade ativa em todas as
+                  consultas de serviço.
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}
