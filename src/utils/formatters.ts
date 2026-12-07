@@ -88,7 +88,9 @@ export function getRolePermissions(role: string) {
       };
     case 'gerente':
       return {
-        canManageCash: true,
+        // Gerentes não recebem acesso financeiro automaticamente.
+        // O acesso ao caixa deverá vir de uma permissão explícita no vínculo da empresa.
+        canManageCash: false,
         canViewReports: true,
         canManageTeam: true,
         canManageServices: true,
