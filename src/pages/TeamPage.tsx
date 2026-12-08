@@ -77,7 +77,6 @@ export function TeamPage() {
       companyId: currentUser.companyId,
       name: name.trim(),
       phone: phone.trim(),
-      email: email.trim(),
       avatarUrl: editing?.avatarUrl ?? '',
       role: 'profissional',
       defaultCommissionPercent: Math.min(100, Math.max(0, Number(commission) || 0)),
@@ -315,8 +314,7 @@ export function TeamPage() {
             </div>
           </div>
 
-          {role === 'profissional' || role === 'proprietario' ? (
-            <div>
+          <div>
               <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                 Serviços realizados
               </label>
@@ -339,8 +337,7 @@ export function TeamPage() {
                   );
                 })}
               </div>
-            </div>
-          ) : null}
+          </div>
 
           <label className="flex items-center gap-2.5 text-sm text-zinc-700 cursor-pointer">
             <input
