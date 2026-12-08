@@ -41,8 +41,8 @@ function defaultWorkSchedule(): WorkScheduleDay[] {
   return WEEKDAYS.map((day) => ({
     ...day,
     active: day.dayIndex !== 0,
-    startTime: '09:00',
-    endTime: '20:00',
+    startTime: day.dayIndex === 0 ? '' : '09:00',
+    endTime: day.dayIndex === 0 ? '' : '20:00',
   }));
 }
 
@@ -86,8 +86,8 @@ export const narotinaService = {
         professional_id: ownerProfessional.id,
         weekday: day.dayIndex,
         is_working: day.active,
-        starts_at: day.startTime,
-        ends_at: day.endTime,
+        starts_at: day.active ? day.startTime : null,
+        ends_at: day.active ? day.endTime : null,
       }));
       const { error: hoursError } = await client.from('professional_hours').insert(hours);
       if (hoursError) throw hoursError;
@@ -242,17 +242,19 @@ export const narotinaService = {
       if (error) throw error;
     }
 
-    const { error: deleteHoursError } = await client.from('professional_hours').delete()
-      .eq('company_id', companyId).eq('professional_id', professionalId);
-    if (deleteHoursError) throw deleteHoursError;
-    const { error: hoursError } = await client.from('professional_hours').insert(member.workSchedule.map((day) => ({
-      company_id: companyId,
-      professional_id: professionalId,
-      weekday: day.dayIndex,
-      is_working: day.active,
-      starts_at: day.startTime || null,
-      ends_at: day.endTime || null,
-    })));
+    // Mantém os sete dias sincronizados sem apagar horários válidos antes de gravar.
+    // Dias não trabalhados precisam ter horários NULL para respeitar a constraint do banco.
+    const { error: hoursError } = await client.from('professional_hours').upsert(
+      member.workSchedule.map((day) => ({
+        company_id: companyId,
+        professional_id: professionalId,
+        weekday: day.dayIndex,
+        is_working: day.active,
+        starts_at: day.active ? day.startTime : null,
+        ends_at: day.active ? day.endTime : null,
+      })),
+      { onConflict: 'professional_id,weekday' }
+    );
     if (hoursError) throw hoursError;
   },
 
