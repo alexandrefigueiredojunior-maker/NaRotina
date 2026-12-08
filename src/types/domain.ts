@@ -26,7 +26,14 @@ export type PaymentMethod =
   | 'pix'
   | 'cartao_credito'
   | 'cartao_debito'
-  | 'dinheiro';
+  | 'dinheiro'
+  | 'transferencia'
+  | 'outro';
+
+export interface PaymentSplit {
+  amount: number;
+  method: PaymentMethod;
+}
 
 export type CashEntryType = 'entrada' | 'saida';
 
@@ -139,6 +146,8 @@ export interface Appointment {
   status: AppointmentStatus;
   notes?: string;
   cashRecorded?: boolean;
+  amountPaid?: number;
+  remainingDue?: number;
 }
 
 export interface CashEntry {
