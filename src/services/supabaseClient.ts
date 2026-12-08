@@ -1,31 +1,25 @@
-/**
- * Camada de configuração e preparação para o cliente Supabase.
- *
- * IMPORTANTE:
- * - Não armazene chaves secretas (service_role) no frontend.
- * - Utilize apenas variáveis públicas VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
- * - O schema do banco Supabase existente será mapeado nos adaptadores de serviço
- *   sem criação ou alteração de tabelas pelo frontend.
- */
+import { createClient } from '@supabase/supabase-js';
 
 export interface SupabaseRuntimeConfig {
   url: string;
-  anonKey: string;
+  publishableKey: string;
   isConfigured: boolean;
 }
 
 export function getSupabaseConfig(): SupabaseRuntimeConfig {
-  const url = import.meta.env.VITE_SUPABASE_URL ?? '';
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? '';
-
-  return {
-    url,
-    anonKey,
-    isConfigured: Boolean(url.trim() && anonKey.trim()),
-  };
+  const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+  const publishableKey = (
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    import.meta.env.VITE_SUPABASE_ANON_KEY ??
+    ''
+  ).trim();
+  return { url, publishableKey, isConfigured: Boolean(url && publishableKey) };
 }
 
-export interface MultiTenantContextHeader {
-  companyId: string;
-  userId: string;
-}
+const config = getSupabaseConfig();
+
+export const supabase = config.isConfigured
+  ? createClient(config.url, config.publishableKey, {
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
+    })
+  : null;
