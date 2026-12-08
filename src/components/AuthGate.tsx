@@ -84,7 +84,7 @@ function AuthScreen({ onRecovery }: { onRecovery: (active: boolean) => void }) {
       } else if (mode === 'forgot') {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(
           email.trim().toLowerCase(),
-          { redirectTo: \`\${window.location.origin}/?mode=recovery\` }
+          { redirectTo: window.location.origin + '/?mode=recovery' }
         );
         if (resetError) throw resetError;
         setNotice('Se existir uma conta para esse e-mail, enviaremos as instruções de recuperação.');
@@ -194,7 +194,7 @@ function SetupCompany({ user, onCreated }: { user: User; onCreated: () => void }
 
       const slugBase = companyName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
         .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'estabelecimento';
-      const slug = \`\${slugBase}-\${crypto.randomUUID().slice(0, 8)}\`;
+      const slug = slugBase + '-' + crypto.randomUUID().slice(0, 8);
       const { error: companyError } = await supabase.from('companies').insert({
         name: companyName.trim(), slug, business_type: 'barbershop',
         phone: phone.trim() || null, email: user.email ?? null, created_by: user.id,
