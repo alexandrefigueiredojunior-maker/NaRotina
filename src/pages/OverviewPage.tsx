@@ -1,7 +1,7 @@
-import { ArrowRight, CalendarPlus, CheckCircle2, Clock, Scissors, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowRight, CalendarPlus, CheckCircle2, Clock, Scissors, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { TODAY_ISO, WEEKLY_REVENUE_SERIES } from '../data/demoData';
+import { TODAY_ISO } from '../data/demoData';
 import {
   APPOINTMENT_STATUS_LABELS,
   formatCurrencyBRL,
@@ -21,7 +21,6 @@ export function OverviewPage() {
   } = useApp();
 
   const [newModalOpen, setNewModalOpen] = useState(false);
-  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
 
   const visibleAppointments = useMemo(() => {
     const todayList = appointments.filter((a) => a.date === TODAY_ISO);
@@ -82,7 +81,6 @@ export function OverviewPage() {
     });
   }, [appointments, team]);
 
-  const maxChartRevenue = Math.max(...WEEKLY_REVENUE_SERIES.map((d) => d.revenue), 1);
 
   return (
     <div className="space-y-6">
@@ -93,7 +91,7 @@ export function OverviewPage() {
             Visão geral
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Resumo operacional de hoje · Segunda-feira, 07 de dezembro de 2026
+            Resumo operacional de hoje · {new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }).format(new Date())}
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -180,56 +178,13 @@ export function OverviewPage() {
                 Receita diária estimada com base nos serviços da unidade
               </p>
             </div>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 tabular-nums">
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>Total 7 dias: {formatCurrencyBRL(7760)}</span>
-            </div>
+            
           </div>
 
-          <div className="mt-6">
-            <div className="grid grid-cols-7 gap-2 sm:gap-4 items-end h-52 pt-4">
-              {WEEKLY_REVENUE_SERIES.map((point) => {
-                const heightPct = Math.max(10, Math.round((point.revenue / maxChartRevenue) * 100));
-                const isToday = point.label === 'Hoje';
-                const isHovered = hoveredDay === point.label;
-                return (
-                  <div
-                    key={point.label}
-                    onMouseEnter={() => setHoveredDay(point.label)}
-                    onMouseLeave={() => setHoveredDay(null)}
-                    className="flex flex-col items-center h-full justify-end group cursor-default"
-                  >
-                    <div className="mb-2 text-[11px] font-mono text-zinc-500 tabular-nums opacity-90 sm:opacity-100">
-                      {isHovered || isToday ? formatCurrencyBRL(point.revenue) : ''}
-                    </div>
-                    <div className="w-full flex items-end justify-center flex-1">
-                      <div
-                        style={{ height: `${heightPct}%` }}
-                        className={`w-full max-w-[44px] rounded-t-md transition-colors ${
-                          isToday
-                            ? 'bg-amber-600'
-                            : isHovered
-                              ? 'bg-zinc-900'
-                              : 'bg-zinc-800/85'
-                        }`}
-                      />
-                    </div>
-                    <div className="mt-2.5 text-center">
-                      <p
-                        className={`text-xs font-medium ${
-                          isToday ? 'text-amber-700 font-semibold' : 'text-zinc-600'
-                        }`}
-                      >
-                        {point.label}
-                      </p>
-                      <p className="text-[11px] text-zinc-400 tabular-nums">
-                        {point.appointments} atend.
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="mt-6 flex h-52 items-center justify-center rounded-lg bg-zinc-50 px-6 text-center">
+            <p className="max-w-sm text-sm text-zinc-500">
+              O gráfico será preenchido quando os agendamentos e o faturamento estiverem conectados ao banco de dados.
+            </p>
           </div>
         </div>
 
