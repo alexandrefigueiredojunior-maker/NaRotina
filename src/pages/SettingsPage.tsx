@@ -588,15 +588,10 @@ export function SettingsPage() {
 
               <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 space-y-1.5">
                 <p className="text-xs font-semibold text-zinc-900">
-                  Arquitetura preparada para Supabase
+                  Conexão de conta
                 </p>
                 <p className="text-xs text-zinc-600">
-                  Estado da conexão:{' '}
-                  {integrationStatus.configured
-                    ? 'Variáveis públicas configuradas'
-                    : 'Modo de demonstração com dados locais'}
-                  . O isolamento multiempresa utiliza o identificador da unidade ativa em todas as
-                  consultas de serviço.
+                  Autenticação Supabase ativa. Os módulos de agenda, clientes, serviços e caixa ainda serão conectados ao banco de dados.
                 </p>
               </div>
             </div>
