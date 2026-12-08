@@ -53,15 +53,16 @@ export const narotinaService = {
 
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
-    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult] = await Promise.all([
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
       client.from('professional_services').select('professional_id, service_id').eq('company_id', companyId),
       client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId).eq('is_active', true),
       client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
+      client.from('business_hours').select('*').eq('company_id', companyId),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult]) {
       if (result.error) throw result.error;
     }
 
