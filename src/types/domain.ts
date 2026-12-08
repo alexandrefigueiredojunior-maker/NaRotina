@@ -62,6 +62,7 @@ export interface UserProfile {
   avatarUrl: string;
   role: AccessRole;
   professionalId?: string;
+  permissions?: Record<string, boolean>;
 }
 
 export interface WorkScheduleDay {
