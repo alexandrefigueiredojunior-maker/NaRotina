@@ -302,7 +302,28 @@ export const narotinaService = {
       };
     });
 
-    return { settings, team, services, clients, appointments, cashEntries: [] };
+    const clientsWithHistory: Client[] = clients.map((client) => {
+      const history = appointments
+        .filter((appointment) => appointment.clientId === client.id)
+        .map((appointment) => ({
+          id: appointment.id,
+          date: appointment.date,
+          serviceName: appointment.serviceName,
+          professionalName: team.find((member) => member.id === appointment.professionalId)?.name ?? 'Profissional',
+          amount: appointment.price,
+          status: appointment.status,
+        }))
+        .sort((a, b) => b.date.localeCompare(a.date));
+      const completedVisits = history.filter((visit) => visit.status === 'concluido');
+      return {
+        ...client,
+        history,
+        totalVisits: completedVisits.length,
+        lastVisitDate: completedVisits[0]?.date,
+      };
+    });
+
+    return { settings, team, services, clients: clientsWithHistory, appointments, cashEntries: [] };
   },
 
   async saveSettings(companyId: string, settings: CompanySettings): Promise<void> {
