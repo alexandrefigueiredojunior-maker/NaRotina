@@ -248,7 +248,7 @@ export function AppointmentDetailDrawer({
   appointment,
   onClose,
 }: AppointmentDetailDrawerProps) {
-  const { team, updateAppointmentStatus, rescheduleAppointment, setActiveSection, permissions, deleteAppointment } =
+  const { team, settings, updateAppointmentStatus, rescheduleAppointment, setActiveSection, permissions, deleteAppointment } =
     useApp();
   const [actionError, setActionError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -452,7 +452,7 @@ export function AppointmentDetailDrawer({
                   type="time"
                   value={editTime}
                   onChange={(event) => setEditTime(event.target.value)}
-                  step={15 * 60}
+                  step={settings.bookingRules.slotIntervalMinutes * 60}
                   required
                   className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
                 />
