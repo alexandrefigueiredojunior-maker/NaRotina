@@ -4,6 +4,7 @@ import {
   Company,
   AppointmentStatus,
   CashEntry,
+  PaymentSplit,
   Client,
   CompanySettings,
   NavSection,
@@ -42,11 +43,8 @@ interface AppContextValue {
   updateAppointment: (appointment: Appointment) => void;
   deleteAppointment: (id: string) => Promise<void>;
   cashEntries: CashEntry[];
-  addCashEntry: (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>) => boolean;
-  confirmAppointmentIntoCash: (
-    appointmentId: string,
-    paymentMethod: CashEntry['paymentMethod']
-  ) => boolean;
+  addCashEntry: (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>) => Promise<void>;
+  confirmAppointmentIntoCash: (appointmentId: string, payments: PaymentSplit[]) => Promise<void>;
   notifications: NotificationItem[];
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
@@ -233,57 +231,33 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
   }, [currentUser.companyId, reloadWorkspace]);
 
   const addCashEntry = useCallback(
-    (
-      entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>
-    ): boolean => {
-      if (!permissions.canManageCash) return false;
-      const newEntry: CashEntry = {
-        ...entry,
-        id: `csh_${Date.now()}`,
-        companyId: currentUser.companyId,
-        recordedByUserId: currentUser.id,
-        recordedByName: currentUser.name,
-      };
-      setCashEntries((prev) => [newEntry, ...prev]);
-      return true;
+    async (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>): Promise<void> => {
+      if (!permissions.canManageCash) throw new Error('Você não possui permissão para movimentar o caixa.');
+      try {
+        await narotinaService.addCashEntry(currentUser.companyId, entry);
+        await reloadWorkspace();
+      } catch (err) {
+        console.error('[NaRotina] addCashEntry:', err);
+        setError(err instanceof Error ? err.message : 'Não foi possível registrar a movimentação.');
+        throw err;
+      }
     },
-    [currentUser.companyId, currentUser.id, currentUser.name, permissions.canManageCash]
+    [currentUser.companyId, permissions.canManageCash, reloadWorkspace]
   );
 
   const confirmAppointmentIntoCash = useCallback(
-    (appointmentId: string, paymentMethod: CashEntry['paymentMethod']): boolean => {
-      if (!permissions.canManageCash) return false;
-      const target = appointments.find((apt) => apt.id === appointmentId);
-      if (!target || target.cashRecorded) return false;
-
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-
-      const newEntry: CashEntry = {
-        id: `csh_${Date.now()}`,
-        companyId: currentUser.companyId,
-        type: 'entrada',
-        description: `Atendimento — ${target.clientName} (${target.serviceName})`,
-        category: 'Serviços',
-        amount: target.price,
-        paymentMethod,
-        occurredAt: `${target.date} ${hh}:${mm}`,
-        recordedByUserId: currentUser.id,
-        recordedByName: currentUser.name,
-        appointmentId: target.id,
-        status: 'lancado',
-      };
-
-      setCashEntries((prev) => [newEntry, ...prev]);
-      setAppointments((prev) =>
-        prev.map((apt) =>
-          apt.id === appointmentId ? { ...apt, cashRecorded: true, status: 'concluido' } : apt
-        )
-      );
-      return true;
+    async (appointmentId: string, payments: PaymentSplit[]): Promise<void> => {
+      if (!permissions.canManageCash) throw new Error('Você não possui permissão para registrar recebimentos.');
+      try {
+        await narotinaService.recordAppointmentPayments(currentUser.companyId, appointmentId, payments);
+        await reloadWorkspace();
+      } catch (err) {
+        console.error('[NaRotina] recordAppointmentPayments:', err);
+        setError(err instanceof Error ? err.message : 'Não foi possível registrar o recebimento.');
+        throw err;
+      }
     },
-    [appointments, currentUser.companyId, currentUser.id, currentUser.name, permissions.canManageCash]
+    [currentUser.companyId, permissions.canManageCash, reloadWorkspace]
   );
 
   const markNotificationRead = useCallback((id: string) => {
