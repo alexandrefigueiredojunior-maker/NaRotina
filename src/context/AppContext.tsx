@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  AccessRole,
   Appointment,
+  Company,
   AppointmentStatus,
   CashEntry,
   Client,
@@ -13,7 +13,7 @@ import {
   TeamMember,
   UserProfile,
 } from '../types/domain';
-import { DEMO_USERS, INITIAL_NOTIFICATIONS, INITIAL_SETTINGS } from '../data/demoData';
+import { INITIAL_SETTINGS } from '../data/demoData';
 import { narotinaService } from '../services/narotinaService';
 import { getRolePermissions } from '../utils/formatters';
 
@@ -21,7 +21,6 @@ interface AppContextValue {
   activeSection: NavSection;
   setActiveSection: (section: NavSection) => void;
   currentUser: UserProfile;
-  switchPreviewRole: (role: AccessRole) => void;
   permissions: RolePermissions;
   isLoading: boolean;
   error: string | null;
@@ -56,9 +55,8 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({ children, currentUser, company }: { children: React.ReactNode; currentUser: UserProfile; company: Company }) {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
-  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,16 +66,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [clients, setClients] = useState<Client[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
 
-  const permissions = useMemo(() => getRolePermissions(currentUser.role), [currentUser.role]);
+  const permissions = useMemo(() => {
+    const base = getRolePermissions(currentUser.role);
+    if (currentUser.role === 'proprietario') return base;
+    const explicit = currentUser.permissions ?? {};
+    return {
+      canManageCash: base.canManageCash || explicit.manage_cash === true,
+      canViewReports: base.canViewReports || explicit.view_reports === true,
+      canManageTeam: base.canManageTeam || explicit.manage_team === true,
+      canManageServices: base.canManageServices || explicit.manage_services === true,
+      canManageSettings: base.canManageSettings || explicit.manage_settings === true,
+      canViewAllSchedules: base.canViewAllSchedules || explicit.view_all_schedules === true,
+    };
+  }, [currentUser.role, currentUser.permissions]);
 
   const reloadWorkspace = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const snapshot = await narotinaService.loadWorkspace(currentUser.companyId);
+      const snapshot = await narotinaService.loadWorkspace(currentUser.companyId, company);
       setSettings(snapshot.settings);
       setTeam(snapshot.team);
       setServices(snapshot.services);
@@ -89,16 +99,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [currentUser.companyId]);
+  }, [currentUser.companyId, company]);
 
   useEffect(() => {
     void reloadWorkspace();
   }, [reloadWorkspace]);
-
-  const switchPreviewRole = useCallback((role: AccessRole) => {
-    const matched = DEMO_USERS.find((u) => u.role === role) ?? DEMO_USERS[0];
-    setCurrentUser(matched);
-  }, []);
 
   const updateSettings = useCallback((next: CompanySettings) => {
     setSettings(next);
@@ -254,7 +259,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeSection,
         setActiveSection,
         currentUser,
-        switchPreviewRole,
         permissions,
         isLoading,
         error,
