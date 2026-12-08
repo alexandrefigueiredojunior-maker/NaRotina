@@ -38,6 +38,7 @@ interface AppContextValue {
   appointments: Appointment[];
   createAppointment: (appointment: Omit<Appointment, 'id' | 'companyId'>) => Promise<Appointment>;
   updateAppointmentStatus: (id: string, status: AppointmentStatus) => Promise<void>;
+  rescheduleAppointment: (appointment: Appointment) => Promise<void>;
   updateAppointment: (appointment: Appointment) => void;
   deleteAppointment: (id: string) => Promise<void>;
   cashEntries: CashEntry[];
@@ -203,6 +204,17 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     }
   }, [currentUser.companyId, reloadWorkspace]);
 
+  const rescheduleAppointment = useCallback(async (appointment: Appointment) => {
+    try {
+      await narotinaService.rescheduleAppointment(currentUser.companyId, appointment);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] rescheduleAppointment:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível reagendar o atendimento.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
+
   const updateAppointment = useCallback((appointment: Appointment) => {
     setAppointments((prev) =>
       prev.map((apt) => (apt.id === appointment.id ? appointment : apt))
@@ -307,6 +319,7 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
         appointments,
         createAppointment,
         updateAppointmentStatus,
+        rescheduleAppointment,
         updateAppointment,
         deleteAppointment,
         cashEntries,
