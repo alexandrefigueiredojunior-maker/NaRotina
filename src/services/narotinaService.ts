@@ -37,6 +37,67 @@ function mapRole(role?: string): TeamMember['role'] {
   return 'profissional';
 }
 
+
+const DB_TO_UI_APPOINTMENT_STATUS: Record<string, Appointment['status']> = {
+  scheduled: 'agendado',
+  confirmed: 'confirmado',
+  in_progress: 'em_atendimento',
+  completed: 'concluido',
+  cancelled: 'cancelado',
+  no_show: 'falta',
+};
+
+const UI_TO_DB_APPOINTMENT_STATUS: Record<Appointment['status'], string> = {
+  agendado: 'scheduled',
+  confirmado: 'confirmed',
+  em_atendimento: 'in_progress',
+  concluido: 'completed',
+  cancelado: 'cancelled',
+  falta: 'no_show',
+};
+
+function dateTimePartsInZone(iso: string, timezone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return {
+    date: `${values.year}-${values.month}-${values.day}`,
+    time: `${values.hour}:${values.minute}`,
+  };
+}
+
+function dateTimeToIsoInZone(date: string, time: string, timezone: string) {
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0);
+  let candidate = target;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(candidate));
+    const values = Object.fromEntries(parts.map((part) => [part.type, Number(part.value)]));
+    const represented = Date.UTC(
+      values.year, values.month - 1, values.day, values.hour, values.minute, values.second
+    );
+    candidate += target - represented;
+  }
+  return new Date(candidate).toISOString();
+}
+
 function defaultWorkSchedule(): WorkScheduleDay[] {
   return WEEKDAYS.map((day) => ({
     ...day,
@@ -53,7 +114,7 @@ export const narotinaService = {
 
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
-    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult] = await Promise.all([
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
@@ -62,8 +123,10 @@ export const narotinaService = {
       client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
       client.from('business_hours').select('*').eq('company_id', companyId),
       client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
+      client.from('appointments').select('*').eq('company_id', companyId).order('starts_at', { ascending: true }),
+      client.from('appointment_items').select('*').eq('company_id', companyId),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult]) {
       if (result.error) throw result.error;
     }
 
@@ -205,7 +268,41 @@ export const narotinaService = {
       preferences: { ...INITIAL_SETTINGS.preferences, ...(dbSettings?.preferences ?? {}) },
     };
 
-    return { settings, team, services, clients, appointments: [], cashEntries: [] };
+    const clientById = new Map((clientsResult.data ?? []).map((row: any) => [row.id, row]));
+    const itemsByAppointment = new Map<string, any[]>();
+    for (const item of appointmentItemsResult.data ?? []) {
+      const current = itemsByAppointment.get(item.appointment_id) ?? [];
+      current.push(item);
+      itemsByAppointment.set(item.appointment_id, current);
+    }
+    const timezone = settings.company.timezone || 'America/Sao_Paulo';
+    const appointments: Appointment[] = (appointmentsResult.data ?? []).map((row: any) => {
+      const item = (itemsByAppointment.get(row.id) ?? [])[0];
+      const clientRow: any = row.client_id ? clientById.get(row.client_id) : null;
+      const dateTime = dateTimePartsInZone(row.starts_at, timezone);
+      return {
+        id: row.id,
+        companyId: row.company_id,
+        date: dateTime.date,
+        startTime: dateTime.time,
+        durationMinutes: item?.duration_minutes_snapshot ?? Math.max(
+          1, Math.round((new Date(row.ends_at).getTime() - new Date(row.starts_at).getTime()) / 60000)
+        ),
+        clientId: row.client_id ?? '',
+        clientName: clientRow?.full_name ?? 'Cliente não encontrado',
+        clientPhone: clientRow?.phone ?? '',
+        professionalId: row.professional_id,
+        serviceId: item?.service_id ?? '',
+        serviceName: item?.service_name_snapshot ?? 'Serviço',
+        price: Number(row.total_amount ?? 0),
+        commissionPercent: Number(item?.commission_percent_snapshot ?? 0),
+        status: DB_TO_UI_APPOINTMENT_STATUS[row.status] ?? 'agendado',
+        notes: row.notes ?? undefined,
+        cashRecorded: false,
+      };
+    });
+
+    return { settings, team, services, clients, appointments, cashEntries: [] };
   },
 
   async saveSettings(companyId: string, settings: CompanySettings): Promise<void> {
@@ -350,5 +447,55 @@ export const narotinaService = {
       : await client.from('clients').insert(payload).select('id').single();
     if (result.error) throw result.error;
     return { ...clientData, id: result.data.id, companyId };
+  },
+
+  async createAppointment(
+    companyId: string,
+    appointment: Omit<Appointment, 'id' | 'companyId'>
+  ): Promise<string> {
+    const client = requireSupabase();
+    const { data: companyRow, error: companyError } = await client
+      .from('companies').select('timezone').eq('id', companyId).single();
+    if (companyError) throw companyError;
+    const startsAt = dateTimeToIsoInZone(
+      appointment.date,
+      appointment.startTime,
+      companyRow.timezone || 'America/Sao_Paulo'
+    );
+    const { data, error } = await client.rpc('create_appointment_with_item', {
+      p_company_id: companyId,
+      p_client_id: appointment.clientId,
+      p_professional_id: appointment.professionalId,
+      p_service_id: appointment.serviceId,
+      p_starts_at: startsAt,
+      p_notes: appointment.notes ?? null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('O agendamento não retornou um identificador.');
+    return data as string;
+  },
+
+  async updateAppointmentStatus(
+    companyId: string,
+    appointmentId: string,
+    status: Appointment['status']
+  ): Promise<void> {
+    const dbStatus = UI_TO_DB_APPOINTMENT_STATUS[status];
+    const { error } = await requireSupabase().from('appointments')
+      .update({
+        status: dbStatus,
+        cancellation_reason: status === 'cancelado' ? 'Cancelado pela equipe' : null,
+      })
+      .eq('id', appointmentId)
+      .eq('company_id', companyId);
+    if (error) throw error;
+  },
+
+  async cancelAppointment(companyId: string, appointmentId: string): Promise<void> {
+    const { error } = await requireSupabase().from('appointments')
+      .update({ status: 'cancelled', cancellation_reason: 'Cancelado pela equipe' })
+      .eq('id', appointmentId)
+      .eq('company_id', companyId);
+    if (error) throw error;
   },
 };
