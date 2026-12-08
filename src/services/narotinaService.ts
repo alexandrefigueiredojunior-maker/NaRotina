@@ -1,4 +1,4 @@
-import { Company, CompanySettings, Appointment, CashEntry, Client, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
+import { Company, CompanySettings, Appointment, CashEntry, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
 import { INITIAL_SETTINGS } from '../data/demoData';
 import { supabase } from './supabaseClient';
 
@@ -45,6 +45,20 @@ const DB_TO_UI_APPOINTMENT_STATUS: Record<string, Appointment['status']> = {
   completed: 'concluido',
   cancelled: 'cancelado',
   no_show: 'falta',
+};
+
+const UI_TO_DB_PAYMENT_METHOD: Record<PaymentSplit['method'], string> = {
+  pix: 'pix',
+  cartao_credito: 'credit_card',
+  cartao_debito: 'debit_card',
+  dinheiro: 'cash',
+  transferencia: 'bank_transfer',
+  outro: 'other',
+};
+
+const DB_TO_UI_PAYMENT_METHOD: Record<string, PaymentSplit['method']> = {
+  pix: 'pix', credit_card: 'cartao_credito', debit_card: 'cartao_debito',
+  cash: 'dinheiro', bank_transfer: 'transferencia', other: 'outro',
 };
 
 const UI_TO_DB_APPOINTMENT_STATUS: Record<Appointment['status'], string> = {
@@ -114,7 +128,8 @@ export const narotinaService = {
 
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
-    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult] = await Promise.all([
+    const canManageCash = currentUser.role === 'proprietario' || currentUser.permissions?.manage_cash === true;
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
@@ -125,8 +140,10 @@ export const narotinaService = {
       client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
       client.from('appointments').select('*').eq('company_id', companyId).order('starts_at', { ascending: true }),
       client.from('appointment_items').select('*').eq('company_id', companyId),
+      canManageCash ? client.from('cash_entries').select('*').eq('company_id', companyId).order('occurred_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
+      canManageCash ? client.from('payments').select('appointment_id, amount, status').eq('company_id', companyId).eq('status', 'paid') : Promise.resolve({ data: [], error: null } as any),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult]) {
       if (result.error) throw result.error;
     }
 
@@ -276,6 +293,10 @@ export const narotinaService = {
       itemsByAppointment.set(item.appointment_id, current);
     }
     const timezone = settings.company.timezone || 'America/Sao_Paulo';
+    const paidByAppointment = new Map<string, number>();
+    for (const payment of paymentsResult.data ?? []) {
+      paidByAppointment.set(payment.appointment_id, (paidByAppointment.get(payment.appointment_id) ?? 0) + Number(payment.amount));
+    }
     const appointments: Appointment[] = (appointmentsResult.data ?? []).map((row: any) => {
       const item = (itemsByAppointment.get(row.id) ?? [])[0];
       const clientRow: any = row.client_id ? clientById.get(row.client_id) : null;
@@ -298,7 +319,9 @@ export const narotinaService = {
         commissionPercent: Number(item?.commission_percent_snapshot ?? 0),
         status: DB_TO_UI_APPOINTMENT_STATUS[row.status] ?? 'agendado',
         notes: row.notes ?? undefined,
-        cashRecorded: false,
+        amountPaid: Number((paidByAppointment.get(row.id) ?? 0).toFixed(2)),
+        remainingDue: Math.max(0, Number((Number(row.total_amount ?? 0) - Number(row.total_discount ?? 0) - (paidByAppointment.get(row.id) ?? 0)).toFixed(2))),
+        cashRecorded: (paidByAppointment.get(row.id) ?? 0) >= Number(row.total_amount ?? 0) - Number(row.total_discount ?? 0) - 0.009,
       };
     });
 
@@ -323,7 +346,25 @@ export const narotinaService = {
       };
     });
 
-    return { settings, team, services, clients: clientsWithHistory, appointments, cashEntries: [] };
+    const cashEntries: CashEntry[] = (cashEntriesResult.data ?? []).map((row: any) => {
+      const occurred = dateTimePartsInZone(row.occurred_at, timezone);
+      return {
+        id: row.id,
+        companyId: row.company_id,
+        type: row.entry_type === 'income' ? 'entrada' : 'saida',
+        description: row.description ?? row.category,
+        category: row.category,
+        amount: Number(row.amount),
+        paymentMethod: DB_TO_UI_PAYMENT_METHOD[row.payment_method] ?? 'outro',
+        occurredAt: `${occurred.date} ${occurred.time}`,
+        recordedByUserId: row.recorded_by,
+        recordedByName: row.recorded_by === currentUser.id ? currentUser.name : 'Equipe',
+        appointmentId: row.appointment_id ?? undefined,
+        status: 'lancado',
+      };
+    });
+
+    return { settings, team, services, clients: clientsWithHistory, appointments, cashEntries };
   },
 
   async saveSettings(companyId: string, settings: CompanySettings): Promise<void> {
@@ -451,6 +492,43 @@ export const narotinaService = {
     const { error } = await requireSupabase().from('professionals')
       .update({ is_active: active }).eq('id', professionalId).eq('company_id', companyId);
     if (error) throw error;
+  },
+
+  async addCashEntry(
+    companyId: string,
+    entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>
+  ): Promise<void> {
+    const client = requireSupabase();
+    const { data: companyRow, error: companyError } = await client.from('companies').select('timezone').eq('id', companyId).single();
+    if (companyError) throw companyError;
+    const [date, time] = entry.occurredAt.split(' ');
+    const occurredAt = dateTimeToIsoInZone(date, time || '12:00', companyRow.timezone || 'America/Sao_Paulo');
+    const { error } = await client.from('cash_entries').insert({
+      company_id: companyId,
+      entry_type: entry.type === 'entrada' ? 'income' : 'expense',
+      category: entry.category.trim() || 'Geral',
+      amount: entry.amount,
+      payment_method: UI_TO_DB_PAYMENT_METHOD[entry.paymentMethod],
+      occurred_at: occurredAt,
+      description: entry.description.trim(),
+      source: 'manual',
+    });
+    if (error) throw error;
+  },
+
+  async recordAppointmentPayments(companyId: string, appointmentId: string, payments: PaymentSplit[]): Promise<void> {
+    const normalized = payments.map((payment) => ({
+      amount: Number(payment.amount.toFixed(2)),
+      method: UI_TO_DB_PAYMENT_METHOD[payment.method],
+    }));
+    const { data, error } = await requireSupabase().rpc('record_appointment_payments', {
+      p_company_id: companyId,
+      p_appointment_id: appointmentId,
+      p_payments: normalized,
+      p_notes: null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('O recebimento não foi confirmado pelo banco.');
   },
 
   async saveClient(companyId: string, clientData: Client): Promise<Client> {
