@@ -45,7 +45,7 @@ export function ClientsPage() {
     setModalOpen(true);
   };
 
-  const handleSaveClient = (e: React.FormEvent) => {
+  const handleSaveClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) return;
 
@@ -60,9 +60,13 @@ export function ClientsPage() {
       notes: notes.trim(),
       history: [],
     };
-    saveClient(created);
-    setModalOpen(false);
-    setSelectedClient(created);
+    try {
+      const saved = await saveClient(created);
+      setModalOpen(false);
+      setSelectedClient(saved);
+    } catch {
+      // O contexto exibe o erro de persistência na área principal.
+    }
   };
 
   return (
