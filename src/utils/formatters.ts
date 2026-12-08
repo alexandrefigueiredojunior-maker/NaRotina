@@ -19,6 +19,8 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cartao_credito: 'Cartão de crédito',
   cartao_debito: 'Cartão de débito',
   dinheiro: 'Dinheiro',
+  transferencia: 'Transferência',
+  outro: 'Outro',
 };
 
 export function formatCurrencyBRL(value: number): string {
