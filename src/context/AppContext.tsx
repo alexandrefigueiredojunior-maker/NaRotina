@@ -31,10 +31,10 @@ interface AppContextValue {
   saveTeamMember: (member: TeamMember) => void;
   toggleTeamMemberActive: (id: string) => void;
   services: ServiceItem[];
-  saveService: (service: ServiceItem) => void;
-  toggleServiceActive: (id: string) => void;
+  saveService: (service: ServiceItem) => Promise<void>;
+  toggleServiceActive: (id: string) => Promise<void>;
   clients: Client[];
-  saveClient: (client: Client) => void;
+  saveClient: (client: Client) => Promise<Client>;
   appointments: Appointment[];
   createAppointment: (appointment: Omit<Appointment, 'id' | 'companyId'>) => Appointment;
   updateAppointmentStatus: (id: string, status: AppointmentStatus) => void;
@@ -94,8 +94,9 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
       setClients(snapshot.clients);
       setAppointments(snapshot.appointments);
       setCashEntries(snapshot.cashEntries);
-    } catch {
-      setError('Não foi possível carregar os dados da unidade. Tente novamente.');
+    } catch (err) {
+      console.error('[NaRotina] loadWorkspace:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível carregar os dados da unidade. Tente novamente.');
     } finally {
       setIsLoading(false);
     }
@@ -128,37 +129,41 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     );
   }, []);
 
-  const saveService = useCallback(
-    (service: ServiceItem) => {
-      setServices((prev) => {
-        const exists = prev.some((item) => item.id === service.id);
-        if (exists) {
-          return prev.map((item) => (item.id === service.id ? service : item));
-        }
-        return [...prev, { ...service, companyId: currentUser.companyId }];
-      });
-    },
-    [currentUser.companyId]
-  );
+  const saveService = useCallback(async (service: ServiceItem) => {
+    try {
+      await narotinaService.saveService(currentUser.companyId, service);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] saveService:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar o serviço.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
-  const toggleServiceActive = useCallback((id: string) => {
-    setServices((prev) =>
-      prev.map((service) => (service.id === id ? { ...service, active: !service.active } : service))
-    );
-  }, []);
+  const toggleServiceActive = useCallback(async (id: string) => {
+    const target = services.find((item) => item.id === id);
+    if (!target) return;
+    try {
+      await narotinaService.setServiceActive(currentUser.companyId, id, !target.active);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] toggleServiceActive:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o serviço.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace, services]);
 
-  const saveClient = useCallback(
-    (client: Client) => {
-      setClients((prev) => {
-        const exists = prev.some((item) => item.id === client.id);
-        if (exists) {
-          return prev.map((item) => (item.id === client.id ? client : item));
-        }
-        return [{ ...client, companyId: currentUser.companyId }, ...prev];
-      });
-    },
-    [currentUser.companyId]
-  );
+  const saveClient = useCallback(async (client: Client) => {
+    try {
+      const saved = await narotinaService.saveClient(currentUser.companyId, client);
+      await reloadWorkspace();
+      return saved;
+    } catch (err) {
+      console.error('[NaRotina] saveClient:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar o cliente.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
   const createAppointment = useCallback(
     (appointment: Omit<Appointment, 'id' | 'companyId'>) => {
