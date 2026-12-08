@@ -83,8 +83,8 @@ export function TeamPage() {
       serviceIds,
       workSchedule: baseSchedule.map((d) => ({
         ...d,
-        startTime: d.active ? workStart : d.startTime,
-        endTime: d.active ? workEnd : d.endTime,
+        startTime: d.active ? workStart : '',
+        endTime: d.active ? workEnd : '',
       })),
       active,
       colorToken: editing?.colorToken ?? '#18181B',
