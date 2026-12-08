@@ -31,8 +31,14 @@ export function NewAppointmentModal({
 }: NewAppointmentModalProps) {
   const { clients, services, team, createAppointment, currentUser, permissions } = useApp();
 
-  const activeServices = services.filter((s) => s.active);
+  const activeServices = services.filter((s) =>
+    s.active && (!currentUser.professionalId || permissions.canViewAllSchedules || s.professionalIds.includes(currentUser.professionalId))
+  );
   const activeProfessionals = team.filter((m) => m.active && m.serviceIds.length > 0);
+  const availableProfessionals = activeProfessionals.filter((p) =>
+    p.serviceIds.includes(serviceId) &&
+    (permissions.canViewAllSchedules || !currentUser.professionalId || p.id === currentUser.professionalId)
+  );
 
   const [clientId, setClientId] = useState('');
   const [serviceId, setServiceId] = useState('');
@@ -40,45 +46,64 @@ export function NewAppointmentModal({
   const [date, setDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState(defaultTime);
   const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setDate(defaultDate);
     setStartTime(defaultTime);
     setClientId(clients[0]?.id ?? '');
-    setServiceId(activeServices[0]?.id ?? '');
-    const initialProf =
-      !permissions.canViewAllSchedules && currentUser.professionalId
-        ? currentUser.professionalId
-        : defaultProfessionalId || activeProfessionals[0]?.id || '';
+    const initialServiceId = activeServices[0]?.id ?? '';
+    setServiceId(initialServiceId);
+    const eligible = activeProfessionals.filter((p) =>
+      p.serviceIds.includes(initialServiceId) &&
+      (permissions.canViewAllSchedules || !currentUser.professionalId || p.id === currentUser.professionalId)
+    );
+    const initialProf = eligible.some((p) => p.id === defaultProfessionalId)
+      ? defaultProfessionalId!
+      : eligible[0]?.id || '';
     setProfessionalId(initialProf);
     setNotes('');
+    setFormError('');
+    setSaving(false);
   }, [open, defaultDate, defaultTime, defaultProfessionalId]);
 
   const selectedService = activeServices.find((s) => s.id === serviceId);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const client = clients.find((c) => c.id === clientId);
     const service = activeServices.find((s) => s.id === serviceId);
-    if (!client || !service || !professionalId) return;
+    if (!client || !service || !professionalId) {
+      setFormError('Selecione um cliente, serviço e profissional habilitado.');
+      return;
+    }
 
-    createAppointment({
-      date,
-      startTime,
-      durationMinutes: service.durationMinutes,
-      clientId: client.id,
-      clientName: client.name,
-      clientPhone: client.phone,
-      professionalId,
-      serviceId: service.id,
-      serviceName: service.name,
-      price: service.price,
-      commissionPercent: service.defaultCommissionPercent,
-      status: 'agendado',
-      notes: notes.trim() || undefined,
-    });
-    onClose();
+    setSaving(true);
+    setFormError('');
+    try {
+      await createAppointment({
+        date,
+        startTime,
+        durationMinutes: service.durationMinutes,
+        clientId: client.id,
+        clientName: client.name,
+        clientPhone: client.phone,
+        professionalId,
+        serviceId: service.id,
+        serviceName: service.name,
+        price: service.price,
+        commissionPercent: service.defaultCommissionPercent,
+        status: 'agendado',
+        notes: notes.trim() || undefined,
+      });
+      onClose();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Não foi possível salvar o agendamento.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -109,7 +134,15 @@ export function NewAppointmentModal({
           <label className="block text-xs font-medium text-zinc-700 mb-1.5">Serviço</label>
           <select
             value={serviceId}
-            onChange={(e) => setServiceId(e.target.value)}
+            onChange={(e) => {
+              const nextServiceId = e.target.value;
+              setServiceId(nextServiceId);
+              const eligible = activeProfessionals.filter((p) =>
+                p.serviceIds.includes(nextServiceId) &&
+                (permissions.canViewAllSchedules || !currentUser.professionalId || p.id === currentUser.professionalId)
+              );
+              setProfessionalId(eligible[0]?.id ?? '');
+            }}
             required
             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
           >
@@ -136,7 +169,7 @@ export function NewAppointmentModal({
             required
             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none disabled:bg-zinc-100"
           >
-            {activeProfessionals.map((p) => (
+            {availableProfessionals.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -183,6 +216,8 @@ export function NewAppointmentModal({
           />
         </div>
 
+        {formError ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{formError}</p> : null}
+
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
           <button
             type="button"
@@ -193,9 +228,10 @@ export function NewAppointmentModal({
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+            disabled={saving || !availableProfessionals.length || !clients.length || !activeServices.length}
+            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Salvar agendamento
+            {saving ? 'Salvando...' : 'Salvar agendamento'}
           </button>
         </div>
       </form>
@@ -214,6 +250,7 @@ export function AppointmentDetailDrawer({
 }: AppointmentDetailDrawerProps) {
   const { team, updateAppointmentStatus, setActiveSection, permissions, deleteAppointment } =
     useApp();
+  const [actionError, setActionError] = useState('');
 
   if (!appointment) return null;
 
@@ -221,8 +258,14 @@ export function AppointmentDetailDrawer({
   const endMinutes = timeToMinutes(appointment.startTime) + appointment.durationMinutes;
   const endTime = minutesToTime(endMinutes);
 
-  const handleStatus = (status: AppointmentStatus) => {
-    updateAppointmentStatus(appointment.id, status);
+  const handleStatus = async (status: AppointmentStatus) => {
+    setActionError('');
+    try {
+      await updateAppointmentStatus(appointment.id, status);
+      onClose();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível atualizar o agendamento.');
+    }
   };
 
   return (
@@ -340,6 +383,7 @@ export function AppointmentDetailDrawer({
 
         {/* Ações disponíveis */}
         <div className="space-y-2.5">
+          {actionError ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p> : null}
           <p className="text-xs font-medium text-zinc-500">Atualizar situação</p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -403,13 +447,18 @@ export function AppointmentDetailDrawer({
             </button>
             <button
               type="button"
-              onClick={() => {
-                deleteAppointment(appointment.id);
-                onClose();
+              onClick={async () => {
+                setActionError('');
+                try {
+                  await deleteAppointment(appointment.id);
+                  onClose();
+                } catch (err) {
+                  setActionError(err instanceof Error ? err.message : 'Não foi possível cancelar o agendamento.');
+                }
               }}
               className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
             >
-              Remover
+              Cancelar e arquivar
             </button>
           </div>
         </div>
