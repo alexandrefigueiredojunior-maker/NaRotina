@@ -248,9 +248,25 @@ export function AppointmentDetailDrawer({
   appointment,
   onClose,
 }: AppointmentDetailDrawerProps) {
-  const { team, updateAppointmentStatus, setActiveSection, permissions, deleteAppointment } =
+  const { team, updateAppointmentStatus, rescheduleAppointment, setActiveSection, permissions, deleteAppointment } =
     useApp();
   const [actionError, setActionError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editDate, setEditDate] = useState(appointment?.date ?? '');
+  const [editTime, setEditTime] = useState(appointment?.startTime ?? '10:00');
+  const [editProfessionalId, setEditProfessionalId] = useState(appointment?.professionalId ?? '');
+  const [editNotes, setEditNotes] = useState(appointment?.notes ?? '');
+
+  useEffect(() => {
+    if (!appointment) return;
+    setEditing(false);
+    setActionError('');
+    setEditDate(appointment.date);
+    setEditTime(appointment.startTime);
+    setEditProfessionalId(appointment.professionalId);
+    setEditNotes(appointment.notes ?? '');
+  }, [appointment?.id]);
 
   if (!appointment) return null;
 
@@ -381,9 +397,116 @@ export function AppointmentDetailDrawer({
           </div>
         ) : null}
 
+        {editing ? (
+          <form
+            className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!appointment) return;
+              setSavingEdit(true);
+              setActionError('');
+              try {
+                await rescheduleAppointment({
+                  ...appointment,
+                  date: editDate,
+                  startTime: editTime,
+                  professionalId: editProfessionalId,
+                  notes: editNotes.trim() || undefined,
+                });
+                onClose();
+              } catch (err) {
+                setActionError(err instanceof Error ? err.message : 'Não foi possível salvar as alterações.');
+              } finally {
+                setSavingEdit(false);
+              }
+            }}
+          >
+            <p className="text-sm font-semibold text-zinc-900">Editar / reagendar</p>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Profissional</label>
+              <select
+                value={editProfessionalId}
+                onChange={(event) => setEditProfessionalId(event.target.value)}
+                required
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+              >
+                {team.filter((member) => member.active && member.serviceIds.includes(appointment.serviceId)).map((member) => (
+                  <option key={member.id} value={member.id}>{member.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700">Data</label>
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(event) => setEditDate(event.target.value)}
+                  required
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700">Horário</label>
+                <input
+                  type="time"
+                  value={editTime}
+                  onChange={(event) => setEditTime(event.target.value)}
+                  step={15 * 60}
+                  required
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Observações</label>
+              <textarea
+                value={editNotes}
+                onChange={(event) => setEditNotes(event.target.value)}
+                rows={2}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                disabled={savingEdit}
+                className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700"
+              >
+                Voltar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || !editProfessionalId}
+                className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {savingEdit ? 'Salvando...' : 'Salvar alterações'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {/* Ações disponíveis */}
         <div className="space-y-2.5">
           {actionError ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p> : null}
+          {permissions.canViewAllSchedules && !['concluido', 'cancelado', 'falta'].includes(appointment.status) ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditDate(appointment.date);
+                setEditTime(appointment.startTime);
+                setEditProfessionalId(appointment.professionalId);
+                setEditNotes(appointment.notes ?? '');
+                setEditing((value) => !value);
+                setActionError('');
+              }}
+              className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              {editing ? 'Fechar edição' : 'Editar / reagendar'}
+            </button>
+          ) : null}
           <p className="text-xs font-medium text-zinc-500">Atualizar situação</p>
           <div className="grid grid-cols-2 gap-2">
             <button
