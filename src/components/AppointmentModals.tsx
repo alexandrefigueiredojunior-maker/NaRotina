@@ -35,11 +35,6 @@ export function NewAppointmentModal({
     s.active && (!currentUser.professionalId || permissions.canViewAllSchedules || s.professionalIds.includes(currentUser.professionalId))
   );
   const activeProfessionals = team.filter((m) => m.active && m.serviceIds.length > 0);
-  const availableProfessionals = activeProfessionals.filter((p) =>
-    p.serviceIds.includes(serviceId) &&
-    (permissions.canViewAllSchedules || !currentUser.professionalId || p.id === currentUser.professionalId)
-  );
-
   const [clientId, setClientId] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [professionalId, setProfessionalId] = useState('');
@@ -48,6 +43,11 @@ export function NewAppointmentModal({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  const availableProfessionals = activeProfessionals.filter((p) =>
+    p.serviceIds.includes(serviceId) &&
+    (permissions.canViewAllSchedules || !currentUser.professionalId || p.id === currentUser.professionalId)
+  );
 
   useEffect(() => {
     if (!open) return;
