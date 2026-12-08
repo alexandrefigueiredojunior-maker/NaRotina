@@ -61,11 +61,12 @@ export function ServicesPage() {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
-    saveService({
+    try {
+      await saveService({
       id: editing?.id ?? `srv_${Date.now()}`,
       companyId: currentUser.companyId,
       name: name.trim(),
@@ -75,8 +76,11 @@ export function ServicesPage() {
       defaultCommissionPercent: Math.min(100, Math.max(0, Number(commissionPercent) || 0)),
       professionalIds,
       active,
-    });
-    setModalOpen(false);
+      });
+      setModalOpen(false);
+    } catch {
+      // O contexto exibe o erro de persistência na área principal.
+    }
   };
 
   return (
@@ -180,7 +184,7 @@ export function ServicesPage() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => toggleServiceActive(service.id)}
+                      onClick={() => { void toggleServiceActive(service.id).catch(() => undefined); }}
                       className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                     >
                       {service.active ? 'Desativar' : 'Ativar'}
