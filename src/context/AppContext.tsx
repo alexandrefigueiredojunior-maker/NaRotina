@@ -28,8 +28,8 @@ interface AppContextValue {
   settings: CompanySettings;
   updateSettings: (next: CompanySettings) => void;
   team: TeamMember[];
-  saveTeamMember: (member: TeamMember) => void;
-  toggleTeamMemberActive: (id: string) => void;
+  saveTeamMember: (member: TeamMember) => Promise<void>;
+  toggleTeamMemberActive: (id: string) => Promise<void>;
   services: ServiceItem[];
   saveService: (service: ServiceItem) => Promise<void>;
   toggleServiceActive: (id: string) => Promise<void>;
@@ -87,7 +87,7 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     setIsLoading(true);
     setError(null);
     try {
-      const snapshot = await narotinaService.loadWorkspace(currentUser.companyId, company);
+      const snapshot = await narotinaService.loadWorkspace(currentUser.companyId, company, currentUser);
       setSettings(snapshot.settings);
       setTeam(snapshot.team);
       setServices(snapshot.services);
@@ -110,24 +110,29 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     setSettings(next);
   }, []);
 
-  const saveTeamMember = useCallback(
-    (member: TeamMember) => {
-      setTeam((prev) => {
-        const exists = prev.some((item) => item.id === member.id);
-        if (exists) {
-          return prev.map((item) => (item.id === member.id ? member : item));
-        }
-        return [...prev, { ...member, companyId: currentUser.companyId }];
-      });
-    },
-    [currentUser.companyId]
-  );
+  const saveTeamMember = useCallback(async (member: TeamMember) => {
+    try {
+      await narotinaService.saveTeamMember(currentUser.companyId, member);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] saveTeamMember:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar o profissional.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
-  const toggleTeamMemberActive = useCallback((id: string) => {
-    setTeam((prev) =>
-      prev.map((member) => (member.id === id ? { ...member, active: !member.active } : member))
-    );
-  }, []);
+  const toggleTeamMemberActive = useCallback(async (id: string) => {
+    const target = team.find((member) => member.id === id);
+    if (!target) return;
+    try {
+      await narotinaService.setTeamMemberActive(currentUser.companyId, id, !target.active);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] toggleTeamMemberActive:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o profissional.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace, team]);
 
   const saveService = useCallback(async (service: ServiceItem) => {
     try {
