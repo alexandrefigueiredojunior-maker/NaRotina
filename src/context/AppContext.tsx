@@ -36,10 +36,10 @@ interface AppContextValue {
   clients: Client[];
   saveClient: (client: Client) => Promise<Client>;
   appointments: Appointment[];
-  createAppointment: (appointment: Omit<Appointment, 'id' | 'companyId'>) => Appointment;
-  updateAppointmentStatus: (id: string, status: AppointmentStatus) => void;
+  createAppointment: (appointment: Omit<Appointment, 'id' | 'companyId'>) => Promise<Appointment>;
+  updateAppointmentStatus: (id: string, status: AppointmentStatus) => Promise<void>;
   updateAppointment: (appointment: Appointment) => void;
-  deleteAppointment: (id: string) => void;
+  deleteAppointment: (id: string) => Promise<void>;
   cashEntries: CashEntry[];
   addCashEntry: (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>) => boolean;
   confirmAppointmentIntoCash: (
@@ -178,23 +178,30 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
   }, [currentUser.companyId, reloadWorkspace]);
 
   const createAppointment = useCallback(
-    (appointment: Omit<Appointment, 'id' | 'companyId'>) => {
-      const created: Appointment = {
-        ...appointment,
-        id: `apt_${Date.now()}`,
-        companyId: currentUser.companyId,
-      };
-      setAppointments((prev) => [...prev, created]);
-      return created;
+    async (appointment: Omit<Appointment, 'id' | 'companyId'>): Promise<Appointment> => {
+      try {
+        const id = await narotinaService.createAppointment(currentUser.companyId, appointment);
+        await reloadWorkspace();
+        return { ...appointment, id, companyId: currentUser.companyId };
+      } catch (err) {
+        console.error('[NaRotina] createAppointment:', err);
+        setError(err instanceof Error ? err.message : 'Não foi possível criar o agendamento.');
+        throw err;
+      }
     },
-    [currentUser.companyId]
+    [currentUser.companyId, reloadWorkspace]
   );
 
-  const updateAppointmentStatus = useCallback((id: string, status: AppointmentStatus) => {
-    setAppointments((prev) =>
-      prev.map((apt) => (apt.id === id ? { ...apt, status } : apt))
-    );
-  }, []);
+  const updateAppointmentStatus = useCallback(async (id: string, status: AppointmentStatus) => {
+    try {
+      await narotinaService.updateAppointmentStatus(currentUser.companyId, id, status);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] updateAppointmentStatus:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o agendamento.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
   const updateAppointment = useCallback((appointment: Appointment) => {
     setAppointments((prev) =>
@@ -202,9 +209,16 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     );
   }, []);
 
-  const deleteAppointment = useCallback((id: string) => {
-    setAppointments((prev) => prev.filter((apt) => apt.id !== id));
-  }, []);
+  const deleteAppointment = useCallback(async (id: string) => {
+    try {
+      await narotinaService.cancelAppointment(currentUser.companyId, id);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] cancelAppointment:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível cancelar o agendamento.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
   const addCashEntry = useCallback(
     (
