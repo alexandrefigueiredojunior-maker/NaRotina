@@ -56,7 +56,7 @@ begin
       raise exception 'Valor de pagamento inválido.';
     end;
     if v_amount is null or v_amount <= 0 then raise exception 'Todos os valores devem ser maiores que zero.'; end if;
-    if v_method not in ('cash','pix','debit_card','credit_card','bank_transfer','other') then raise exception 'Forma de pagamento inválida.'; end if;
+    if v_method is null or v_method not in ('cash','pix','debit_card','credit_card','bank_transfer','other') then raise exception 'Forma de pagamento inválida.'; end if;
     v_total := v_total + v_amount;
   end loop;
 
