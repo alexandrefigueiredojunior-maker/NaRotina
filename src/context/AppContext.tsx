@@ -26,7 +26,7 @@ interface AppContextValue {
   error: string | null;
   reloadWorkspace: () => Promise<void>;
   settings: CompanySettings;
-  updateSettings: (next: CompanySettings) => void;
+  updateSettings: (next: CompanySettings) => Promise<void>;
   team: TeamMember[];
   saveTeamMember: (member: TeamMember) => Promise<void>;
   toggleTeamMemberActive: (id: string) => Promise<void>;
@@ -106,9 +106,16 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     void reloadWorkspace();
   }, [reloadWorkspace]);
 
-  const updateSettings = useCallback((next: CompanySettings) => {
-    setSettings(next);
-  }, []);
+  const updateSettings = useCallback(async (next: CompanySettings) => {
+    try {
+      await narotinaService.saveSettings(currentUser.companyId, next);
+      await reloadWorkspace();
+    } catch (err) {
+      console.error('[NaRotina] saveSettings:', err);
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar as configurações.');
+      throw err;
+    }
+  }, [currentUser.companyId, reloadWorkspace]);
 
   const saveTeamMember = useCallback(async (member: TeamMember) => {
     try {
