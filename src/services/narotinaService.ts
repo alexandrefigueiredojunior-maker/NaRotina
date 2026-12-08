@@ -1,4 +1,4 @@
-import { Company, CompanySettings, Appointment, CashEntry, Client, ServiceItem, TeamMember } from '../types/domain';
+import { Company, CompanySettings, Appointment, CashEntry, Client, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
 import { INITIAL_SETTINGS } from '../data/demoData';
 import { supabase } from './supabaseClient';
 
@@ -11,6 +11,16 @@ export interface WorkspaceSnapshot {
   cashEntries: CashEntry[];
 }
 
+const WEEKDAYS = [
+  { dayIndex: 0, label: 'Domingo' },
+  { dayIndex: 1, label: 'Segunda-feira' },
+  { dayIndex: 2, label: 'Terça-feira' },
+  { dayIndex: 3, label: 'Quarta-feira' },
+  { dayIndex: 4, label: 'Quinta-feira' },
+  { dayIndex: 5, label: 'Sexta-feira' },
+  { dayIndex: 6, label: 'Sábado' },
+];
+
 function requireSupabase() {
   if (!supabase) throw new Error('A conexão com o Supabase não está configurada.');
   return supabase;
@@ -20,24 +30,115 @@ function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function mapRole(role?: string): TeamMember['role'] {
+  if (role === 'owner') return 'proprietario';
+  if (role === 'manager') return 'gerente';
+  if (role === 'receptionist') return 'recepcionista';
+  return 'profissional';
+}
+
+function defaultWorkSchedule(): WorkScheduleDay[] {
+  return WEEKDAYS.map((day) => ({
+    ...day,
+    active: day.dayIndex !== 0,
+    startTime: '09:00',
+    endTime: '20:00',
+  }));
+}
+
 export const narotinaService = {
   getIntegrationStatus() {
     return { provider: 'supabase' as const, configured: true, mode: 'operational' as const };
   },
 
-  async loadWorkspace(companyId: string, company: Company): Promise<WorkspaceSnapshot> {
+  async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
-    const [servicesResult, clientsResult, settingsResult, linksResult] = await Promise.all([
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
       client.from('professional_services').select('professional_id, service_id').eq('company_id', companyId),
+      client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId).eq('is_active', true),
+      client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult]) {
       if (result.error) throw result.error;
     }
 
-    const serviceLinks = linksResult.data ?? [];
+    const memberships = membersResult.data ?? [];
+    let professionals = professionalsResult.data ?? [];
+    const ownerMembership = memberships.find((member: any) => member.user_id === currentUser.id && member.role === 'owner');
+
+    // O proprietário também pode atender. Cria seu cadastro profissional uma única vez.
+    if (ownerMembership && !professionals.some((professional: any) => professional.member_id === ownerMembership.id)) {
+      const { data: ownerProfessional, error: ownerError } = await client.from('professionals').insert({
+        company_id: companyId,
+        member_id: ownerMembership.id,
+        display_name: currentUser.name || 'Proprietário',
+        phone: currentUser.phone || null,
+        default_commission_percent: 0,
+      }).select('*').single();
+      if (ownerError) throw ownerError;
+      professionals = [...professionals, ownerProfessional];
+
+      const hours = defaultWorkSchedule().map((day) => ({
+        company_id: companyId,
+        professional_id: ownerProfessional.id,
+        weekday: day.dayIndex,
+        is_working: day.active,
+        starts_at: day.startTime,
+        ends_at: day.endTime,
+      }));
+      const { error: hoursError } = await client.from('professional_hours').insert(hours);
+      if (hoursError) throw hoursError;
+    }
+
+    const memberUserIds = memberships.map((member: any) => member.user_id);
+    const [profilesResult, hoursResult] = await Promise.all([
+      memberUserIds.length
+        ? client.from('profiles').select('id, full_name, phone').in('id', memberUserIds)
+        : Promise.resolve({ data: [], error: null } as any),
+      client.from('professional_hours').select('*').eq('company_id', companyId),
+    ]);
+    if (profilesResult.error) throw profilesResult.error;
+    if (hoursResult.error) throw hoursResult.error;
+
+    const profileById = new Map((profilesResult.data ?? []).map((profile: any) => [profile.id, profile]));
+    const links = linksResult.data ?? [];
+    const hours = hoursResult.data ?? [];
+
+    const team: TeamMember[] = professionals.map((row: any) => {
+      const membership = memberships.find((member: any) => member.id === row.member_id);
+      const profile: any = membership ? profileById.get(membership.user_id) : null;
+      const memberHours = hours.filter((hour: any) => hour.professional_id === row.id);
+      const workSchedule = memberHours.length
+        ? WEEKDAYS.map((day) => {
+            const hour = memberHours.find((item: any) => item.weekday === day.dayIndex);
+            return {
+              ...day,
+              active: hour?.is_working ?? false,
+              startTime: String(hour?.starts_at ?? '09:00').slice(0, 5),
+              endTime: String(hour?.ends_at ?? '20:00').slice(0, 5),
+            };
+          })
+        : defaultWorkSchedule();
+      return {
+        id: row.id,
+        companyId,
+        name: row.display_name,
+        phone: row.phone ?? profile?.phone ?? '',
+        email: membership?.user_id === currentUser.id ? currentUser.email : '',
+        avatarUrl: '',
+        role: mapRole(membership?.role),
+        defaultCommissionPercent: Number(row.default_commission_percent),
+        serviceIds: links.filter((link: any) => link.professional_id === row.id).map((link: any) => link.service_id),
+        workSchedule,
+        active: row.is_active,
+        colorToken: row.color ?? '#18181B',
+      };
+    });
+
+    const serviceLinks = links;
     const services: ServiceItem[] = (servicesResult.data ?? []).map((row: any) => ({
       id: row.id,
       companyId: row.company_id,
@@ -65,11 +166,7 @@ export const narotinaService = {
     const dbSettings = settingsResult.data;
     const settings: CompanySettings = {
       ...INITIAL_SETTINGS,
-      company: {
-        ...INITIAL_SETTINGS.company,
-        ...company,
-        tradeName: company.name,
-      },
+      company: { ...INITIAL_SETTINGS.company, ...company, tradeName: company.name },
       bookingRules: {
         ...INITIAL_SETTINGS.bookingRules,
         slotIntervalMinutes: (dbSettings?.slot_interval_minutes ?? INITIAL_SETTINGS.bookingRules.slotIntervalMinutes) as 15 | 30 | 60,
@@ -79,14 +176,7 @@ export const narotinaService = {
       },
     };
 
-    return {
-      settings,
-      team: [],
-      services,
-      clients,
-      appointments: [],
-      cashEntries: [],
-    };
+    return { settings, team, services, clients, appointments: [], cashEntries: [] };
   },
 
   async saveService(companyId: string, service: ServiceItem): Promise<void> {
@@ -104,14 +194,71 @@ export const narotinaService = {
       ? await client.from('services').update(payload).eq('id', service.id).eq('company_id', companyId).select('id').single()
       : await client.from('services').insert(payload).select('id').single();
     if (result.error) throw result.error;
+
+    const { error: deleteError } = await client.from('professional_services').delete()
+      .eq('company_id', companyId).eq('service_id', result.data.id);
+    if (deleteError) throw deleteError;
+    if (service.professionalIds.length) {
+      const { error: linkError } = await client.from('professional_services').insert(
+        service.professionalIds.map((professionalId) => ({
+          company_id: companyId,
+          service_id: result.data.id,
+          professional_id: professionalId,
+        }))
+      );
+      if (linkError) throw linkError;
+    }
   },
 
   async setServiceActive(companyId: string, serviceId: string, active: boolean): Promise<void> {
-    const { error } = await requireSupabase()
-      .from('services')
-      .update({ is_active: active })
-      .eq('id', serviceId)
-      .eq('company_id', companyId);
+    const { error } = await requireSupabase().from('services')
+      .update({ is_active: active }).eq('id', serviceId).eq('company_id', companyId);
+    if (error) throw error;
+  },
+
+  async saveTeamMember(companyId: string, member: TeamMember): Promise<void> {
+    const client = requireSupabase();
+    const payload = {
+      company_id: companyId,
+      display_name: member.name.trim(),
+      phone: member.phone.trim() || null,
+      color: member.colorToken || null,
+      default_commission_percent: member.defaultCommissionPercent,
+      is_active: member.active,
+    };
+    const result = member.id && isUuid(member.id)
+      ? await client.from('professionals').update(payload).eq('id', member.id).eq('company_id', companyId).select('id').single()
+      : await client.from('professionals').insert(payload).select('id').single();
+    if (result.error) throw result.error;
+    const professionalId = result.data.id;
+
+    const { error: deleteServicesError } = await client.from('professional_services').delete()
+      .eq('company_id', companyId).eq('professional_id', professionalId);
+    if (deleteServicesError) throw deleteServicesError;
+    if (member.serviceIds.length) {
+      const { error } = await client.from('professional_services').insert(member.serviceIds.map((serviceId) => ({
+        company_id: companyId, professional_id: professionalId, service_id: serviceId,
+      })));
+      if (error) throw error;
+    }
+
+    const { error: deleteHoursError } = await client.from('professional_hours').delete()
+      .eq('company_id', companyId).eq('professional_id', professionalId);
+    if (deleteHoursError) throw deleteHoursError;
+    const { error: hoursError } = await client.from('professional_hours').insert(member.workSchedule.map((day) => ({
+      company_id: companyId,
+      professional_id: professionalId,
+      weekday: day.dayIndex,
+      is_working: day.active,
+      starts_at: day.startTime || null,
+      ends_at: day.endTime || null,
+    })));
+    if (hoursError) throw hoursError;
+  },
+
+  async setTeamMemberActive(companyId: string, professionalId: string, active: boolean): Promise<void> {
+    const { error } = await requireSupabase().from('professionals')
+      .update({ is_active: active }).eq('id', professionalId).eq('company_id', companyId);
     if (error) throw error;
   },
 
