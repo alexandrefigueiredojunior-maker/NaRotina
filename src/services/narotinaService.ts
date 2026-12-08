@@ -315,7 +315,7 @@ export const narotinaService = {
         professionalId: row.professional_id,
         serviceId: item?.service_id ?? '',
         serviceName: item?.service_name_snapshot ?? 'Serviço',
-        price: Number(row.total_amount ?? 0),
+        price: Number((Number(row.total_amount ?? 0) - Number(row.total_discount ?? 0)).toFixed(2)),
         commissionPercent: Number(item?.commission_percent_snapshot ?? 0),
         status: DB_TO_UI_APPOINTMENT_STATUS[row.status] ?? 'agendado',
         notes: row.notes ?? undefined,
