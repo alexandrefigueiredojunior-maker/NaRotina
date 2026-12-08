@@ -29,7 +29,7 @@ export function NewAppointmentModal({
   defaultTime = '10:00',
   defaultProfessionalId,
 }: NewAppointmentModalProps) {
-  const { clients, services, team, createAppointment, currentUser, permissions } = useApp();
+  const { clients, services, team, createAppointment, currentUser, permissions, settings } = useApp();
 
   const activeServices = services.filter((s) =>
     s.active && (!currentUser.professionalId || permissions.canViewAllSchedules || s.professionalIds.includes(currentUser.professionalId))
@@ -196,7 +196,7 @@ export function NewAppointmentModal({
               onChange={(e) => setStartTime(e.target.value)}
               min="08:00"
               max="21:00"
-              step={900}
+              step={settings.bookingRules.slotIntervalMinutes * 60}
               required
               className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
             />
