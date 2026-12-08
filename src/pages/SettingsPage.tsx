@@ -5,19 +5,16 @@ import {
   Check,
   Clock,
   MessageSquare,
-  Scissors,
   Shield,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { narotinaService } from '../services/narotinaService';
-import { formatCurrencyBRL, formatDuration } from '../utils/formatters';
 
 type SettingsTab =
   | 'company'
   | 'hours'
   | 'team'
-  | 'services'
   | 'booking'
   | 'whatsapp'
   | 'system';
@@ -30,14 +27,13 @@ const TABS: {
   { id: 'company', label: 'Dados da barbearia', icon: Building2 },
   { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
   { id: 'team', label: 'Equipe e permissões', icon: Shield },
-  { id: 'services', label: 'Serviços', icon: Scissors },
   { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
   { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
   { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
 ];
 
 export function SettingsPage() {
-  const { settings, updateSettings, services, setActiveSection, permissions } = useApp();
+  const { settings, updateSettings, setActiveSection, permissions } = useApp();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('company');
   const [draft, setDraft] = useState(settings);
@@ -335,41 +331,6 @@ export function SettingsPage() {
                     </tr>
                   </tbody>
                 </table>
-              </div>
-            </div>
-          ) : null}
-
-          {activeTab === 'services' ? (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
-                <div>
-                  <h2 className="text-base font-semibold text-zinc-900">Serviços cadastrados</h2>
-                  <p className="text-xs text-zinc-500">
-                    Resumo rápido dos serviços e comissões configuradas na unidade.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('services')}
-                  className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
-                >
-                  Editar catálogo completo
-                </button>
-              </div>
-              <div className="divide-y divide-zinc-100">
-                {services.map((srv) => (
-                  <div key={srv.id} className="flex items-center justify-between py-3 text-sm">
-                    <div>
-                      <p className="font-medium text-zinc-900">{srv.name}</p>
-                      <p className="text-xs text-zinc-500 tabular-nums">
-                        {formatDuration(srv.durationMinutes)} · Comissão {srv.defaultCommissionPercent}%
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-semibold text-zinc-900 tabular-nums">
-                      {formatCurrencyBRL(srv.price)}
-                    </span>
-                  </div>
-                ))}
               </div>
             </div>
           ) : null}
