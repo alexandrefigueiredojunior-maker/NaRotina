@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Scissors, Mail, LockKeyhole, UserRound, Phone, Building2, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { AppProvider } from '../context/AppContext';
-import { AppWorkspace } from '../App';
+import { AppWorkspace } from '../AppWorkspace';
 import { Company, UserProfile } from '../types/domain';
 import { supabase } from '../services/supabaseClient';
 
