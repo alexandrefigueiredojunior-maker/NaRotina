@@ -474,6 +474,7 @@ export function CashPage() {
             />
           </div>
 
+          {feedback ? <p className="text-sm text-red-600">{feedback}</p> : null}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
             <button
               type="button"
