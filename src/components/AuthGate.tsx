@@ -270,16 +270,16 @@ export function AuthGate() {
       }
 
       const { data: company, error: companyError } = await supabase.from('companies')
-        .select('id, name, phone, email, timezone').eq('id', member.company_id).single();
+        .select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', member.company_id).single();
       if (companyError) throw companyError;
 
       const { data: professional } = await supabase.from('professionals')
         .select('id').eq('member_id', member.id).eq('company_id', member.company_id).maybeSingle();
 
       const appCompany: Company = {
-        id: company.id, name: company.name, tradeName: company.name, phone: company.phone ?? '',
-        email: company.email ?? user.email ?? '', address: '', cityState: '', cnpj: '',
-        timezone: company.timezone ?? 'America/Sao_Paulo',
+        id: company.id, name: company.name, tradeName: company.legal_name ?? company.name, phone: company.phone ?? '',
+        email: company.email ?? user.email ?? '', address: company.address ?? '', cityState: company.city_state ?? '',
+        cnpj: company.cnpj ?? '', timezone: company.timezone ?? 'America/Sao_Paulo',
       };
       const appUser: UserProfile = {
         id: user.id, companyId: company.id, name: profile.full_name ?? metadataName,
