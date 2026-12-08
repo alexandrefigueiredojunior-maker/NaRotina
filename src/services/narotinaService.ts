@@ -496,6 +496,30 @@ export const narotinaService = {
     return data as string;
   },
 
+  async rescheduleAppointment(
+    companyId: string,
+    appointment: Appointment
+  ): Promise<void> {
+    const client = requireSupabase();
+    const { data: companyRow, error: companyError } = await client
+      .from('companies').select('timezone').eq('id', companyId).single();
+    if (companyError) throw companyError;
+    const startsAt = dateTimeToIsoInZone(
+      appointment.date,
+      appointment.startTime,
+      companyRow.timezone || 'America/Sao_Paulo'
+    );
+    const { data, error } = await client.rpc('reschedule_appointment', {
+      p_company_id: companyId,
+      p_appointment_id: appointment.id,
+      p_professional_id: appointment.professionalId,
+      p_starts_at: startsAt,
+      p_notes: appointment.notes ?? null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('O reagendamento não foi confirmado pelo banco.');
+  },
+
   async updateAppointmentStatus(
     companyId: string,
     appointmentId: string,
