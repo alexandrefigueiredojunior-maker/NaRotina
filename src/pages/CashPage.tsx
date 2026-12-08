@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Lock, Plus, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TODAY_ISO } from '../data/demoData';
-import { CashEntryType, PaymentMethod } from '../types/domain';
+import { Appointment, CashEntryType, PaymentMethod, PaymentSplit } from '../types/domain';
 import {
   formatCurrencyBRL,
   formatDateTimeBR,
@@ -32,9 +32,11 @@ export function CashPage() {
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix');
 
-  const [pendingPaymentMethods, setPendingPaymentMethods] = useState<
-    Record<string, PaymentMethod>
-  >({});
+  const [paymentAppointment, setPaymentAppointment] = useState<Appointment | null>(null);
+  const [paymentSplits, setPaymentSplits] = useState<PaymentSplit[]>([{ amount: 0, method: 'pix' }]);
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const pendingConference = useMemo(
     () =>
@@ -80,28 +82,43 @@ export function CashPage() {
     [cashEntries]
   );
 
-  const handleSubmitEntry = (e: React.FormEvent) => {
+  const handleSubmitEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     const numeric = Number(amount);
     if (!description.trim() || !numeric || numeric <= 0) return;
-
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
+    setIsSavingEntry(true);
+    setFeedback(null);
+    try {
+      await addCashEntry({ type: entryType, description: description.trim(), category: category.trim() || 'Geral', amount: numeric, paymentMethod, occurredAt: TODAY_ISO + ' ' + hh + ':' + mm, status: 'lancado' });
+      setDescription(''); setAmount(''); setModalOpen(false);
+    } catch (error) { setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar a movimentação.'); }
+    finally { setIsSavingEntry(false); }
+  };
 
-    addCashEntry({
-      type: entryType,
-      description: description.trim(),
-      category: category.trim() || 'Geral',
-      amount: numeric,
-      paymentMethod,
-      occurredAt: `${TODAY_ISO} ${hh}:${mm}`,
-      status: 'lancado',
-    });
+  const openPaymentModal = (appointment: Appointment) => {
+    setPaymentAppointment(appointment);
+    setPaymentSplits([{ amount: appointment.remainingDue ?? appointment.price, method: 'pix' }]);
+    setFeedback(null);
+  };
 
-    setDescription('');
-    setAmount('');
-    setModalOpen(false);
+  const updatePaymentSplit = (index: number, patch: Partial<PaymentSplit>) => {
+    setPaymentSplits((prev) => prev.map((item, i) => i === index ? { ...item, ...patch } : item));
+  };
+
+  const submitAppointmentPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentAppointment) return;
+    const valid = paymentSplits.filter((item) => Number(item.amount) > 0);
+    const total = valid.reduce((sum, item) => sum + Number(item.amount), 0);
+    const remaining = paymentAppointment.remainingDue ?? paymentAppointment.price;
+    if (!valid.length || Math.abs(total - remaining) > 0.009) { setFeedback('A soma precisa ser igual ao saldo pendente de ' + formatCurrencyBRL(remaining) + '.'); return; }
+    setIsSavingPayment(true); setFeedback(null);
+    try { await confirmAppointmentIntoCash(paymentAppointment.id, valid); setPaymentAppointment(null); }
+    catch (error) { setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar o recebimento.'); }
+    finally { setIsSavingPayment(false); }
   };
 
   if (!permissions.canManageCash) {
@@ -205,51 +222,17 @@ export function CashPage() {
           </div>
 
           <div className="mt-3 divide-y divide-amber-200/60">
-            {pendingConference.map((apt) => {
-              const selectedMethod = pendingPaymentMethods[apt.id] ?? 'pix';
-              return (
-                <div
-                  key={apt.id}
-                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-zinc-900">
-                      {apt.clientName} · {apt.serviceName}
-                    </p>
-                    <p className="text-xs text-zinc-600 tabular-nums">
-                      {apt.startTime} · Valor {formatCurrencyBRL(apt.price)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <select
-                      value={selectedMethod}
-                      onChange={(e) =>
-                        setPendingPaymentMethods((prev) => ({
-                          ...prev,
-                          [apt.id]: e.target.value as PaymentMethod,
-                        }))
-                      }
-                      aria-label="Forma de pagamento"
-                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
-                    >
-                      <option value="pix">Pix</option>
-                      <option value="cartao_credito">Cartão de crédito</option>
-                      <option value="cartao_debito">Cartão de débito</option>
-                      <option value="dinheiro">Dinheiro</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => confirmAppointmentIntoCash(apt.id, selectedMethod)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 whitespace-nowrap"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Confirmar entrada
-                    </button>
-                  </div>
+            {pendingConference.map((apt) => (
+              <div key={apt.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-zinc-900">{apt.clientName} · {apt.serviceName}</p>
+                  <p className="text-xs text-zinc-600 tabular-nums">{apt.startTime} · Total {formatCurrencyBRL(apt.price)} · Recebido {formatCurrencyBRL(apt.amountPaid ?? 0)} · Falta {formatCurrencyBRL(apt.remainingDue ?? apt.price)}</p>
                 </div>
-              );
-            })}
+                <button type="button" onClick={() => openPaymentModal(apt)} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 whitespace-nowrap">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Registrar recebimento
+                </button>
+              </div>
+            ))}
           </div>
         </section>
       ) : null}
@@ -379,6 +362,26 @@ export function CashPage() {
         </div>
       )}
 
+      <Modal open={!!paymentAppointment} onClose={() => !isSavingPayment && setPaymentAppointment(null)} title="Conferir recebimento do atendimento" subtitle={paymentAppointment ? paymentAppointment.clientName + ' · Saldo pendente ' + formatCurrencyBRL(paymentAppointment.remainingDue ?? paymentAppointment.price) : ''}>
+        {paymentAppointment ? (
+          <form onSubmit={submitAppointmentPayment} className="space-y-4">
+            <div className="space-y-3">
+              {paymentSplits.map((split, index) => (
+                <div key={index} className="grid grid-cols-[1fr_1.2fr_auto] gap-2 items-end">
+                  <div><label className="mb-1 block text-xs font-medium text-zinc-700">Valor (R$)</label><input type="number" min="0.01" step="0.01" value={split.amount || ''} onChange={(e) => updatePaymentSplit(index, { amount: Number(e.target.value) })} required className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
+                  <div><label className="mb-1 block text-xs font-medium text-zinc-700">Forma</label><select value={split.method} onChange={(e) => updatePaymentSplit(index, { method: e.target.value as PaymentMethod })} className="w-full rounded-lg border border-zinc-300 bg-white px-2 py-2 text-sm"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="cartao_debito">Débito</option><option value="cartao_credito">Crédito</option><option value="transferencia">Transferência</option><option value="outro">Outro</option></select></div>
+                  <button type="button" disabled={paymentSplits.length === 1} onClick={() => setPaymentSplits((prev) => prev.filter((_, i) => i !== index))} className="mb-0.5 rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:opacity-40" aria-label="Remover forma de pagamento">×</button>
+                </div>
+              ))}
+              <button type="button" onClick={() => setPaymentSplits((prev) => [...prev, { amount: 0, method: 'dinheiro' }])} className="text-sm font-medium text-zinc-700 underline underline-offset-2">+ Adicionar outra forma de pagamento</button>
+            </div>
+            <div className="rounded-lg bg-zinc-50 p-3 text-sm flex items-center justify-between"><span className="text-zinc-600">Total informado</span><strong>{formatCurrencyBRL(paymentSplits.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong></div>
+            {feedback ? <p className="text-sm text-red-600">{feedback}</p> : null}
+            <div className="flex justify-end gap-2 border-t border-zinc-200 pt-3"><button type="button" disabled={isSavingPayment} onClick={() => setPaymentAppointment(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">Cancelar</button><button type="submit" disabled={isSavingPayment} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSavingPayment ? 'Registrando...' : 'Confirmar recebimento'}</button></div>
+          </form>
+        ) : null}
+      </Modal>
+
       {/* Modal Nova Movimentação */}
       <Modal
         open={modalOpen}
@@ -455,6 +458,8 @@ export function CashPage() {
                 <option value="cartao_credito">Cartão de crédito</option>
                 <option value="cartao_debito">Cartão de débito</option>
                 <option value="dinheiro">Dinheiro</option>
+                <option value="transferencia">Transferência</option>
+                <option value="outro">Outro</option>
               </select>
             </div>
           </div>
@@ -479,9 +484,10 @@ export function CashPage() {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+              disabled={isSavingEntry}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
             >
-              Registrar lançamento
+              {isSavingEntry ? 'Salvando...' : 'Registrar lançamento'}
             </button>
           </div>
         </form>
