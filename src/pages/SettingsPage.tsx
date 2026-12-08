@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Building2,
   CalendarClock,
@@ -42,13 +42,25 @@ export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('company');
   const [draft, setDraft] = useState(settings);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => setDraft(settings), [settings]);
 
   const integrationStatus = narotinaService.getIntegrationStatus();
 
-  const handleSave = () => {
-    updateSettings(draft);
-    setSavedFeedback(true);
-    setTimeout(() => setSavedFeedback(false), 2200);
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await updateSettings(draft);
+      setSavedFeedback(true);
+      setTimeout(() => setSavedFeedback(false), 2200);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Não foi possível salvar as configurações.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -67,13 +79,20 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={handleSave}
+            disabled={saving}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 whitespace-nowrap shrink-0"
           >
             {savedFeedback ? <Check className="h-4 w-4 text-emerald-400" /> : null}
-            {savedFeedback ? 'Alterações salvas' : 'Salvar configurações'}
+            {saving ? 'Salvando...' : savedFeedback ? 'Alterações salvas' : 'Salvar configurações'}
           </button>
         ) : null}
       </div>
+
+      {saveError ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          Não foi possível salvar: {saveError}
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Navegação lateral de seções */}
