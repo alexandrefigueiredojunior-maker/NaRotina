@@ -166,17 +166,81 @@ export const narotinaService = {
     const dbSettings = settingsResult.data;
     const settings: CompanySettings = {
       ...INITIAL_SETTINGS,
-      company: { ...INITIAL_SETTINGS.company, ...company, tradeName: company.name },
+      company: {
+        ...INITIAL_SETTINGS.company,
+        ...company,
+        tradeName: company.tradeName || company.name,
+        cnpj: company.cnpj || '',
+        address: company.address || '',
+        cityState: company.cityState || '',
+      },
+      openingHours: businessHoursResult.data?.length
+        ? WEEKDAYS.map((day) => {
+            const row = businessHoursResult.data.find((item: any) => item.weekday === day.dayIndex);
+            return {
+              ...day,
+              active: row?.is_open ?? false,
+              startTime: row?.is_open ? String(row.opens_at ?? '').slice(0, 5) : '',
+              endTime: row?.is_open ? String(row.closes_at ?? '').slice(0, 5) : '',
+            };
+          })
+        : INITIAL_SETTINGS.openingHours,
       bookingRules: {
         ...INITIAL_SETTINGS.bookingRules,
         slotIntervalMinutes: (dbSettings?.slot_interval_minutes ?? INITIAL_SETTINGS.bookingRules.slotIntervalMinutes) as 15 | 30 | 60,
         minAdvanceHours: Math.round((dbSettings?.min_booking_notice_minutes ?? 60) / 60),
         maxAdvanceDays: dbSettings?.max_booking_days_ahead ?? 60,
         cancellationNoticeHours: dbSettings?.cancellation_notice_hours ?? 2,
+        requireClientPhoneConfirmation: dbSettings?.require_client_phone_confirmation ?? INITIAL_SETTINGS.bookingRules.requireClientPhoneConfirmation,
+        allowSimultaneousPerProfessional: dbSettings?.allow_simultaneous_per_professional ?? INITIAL_SETTINGS.bookingRules.allowSimultaneousPerProfessional,
       },
+      whatsapp: { ...INITIAL_SETTINGS.whatsapp, ...(dbSettings?.whatsapp ?? {}) },
+      preferences: { ...INITIAL_SETTINGS.preferences, ...(dbSettings?.preferences ?? {}) },
     };
 
     return { settings, team, services, clients, appointments: [], cashEntries: [] };
+  },
+
+  async saveSettings(companyId: string, settings: CompanySettings): Promise<void> {
+    const client = requireSupabase();
+
+    const { error: companyError } = await client.from('companies').update({
+      name: settings.company.name.trim(),
+      legal_name: settings.company.tradeName.trim() || null,
+      phone: settings.company.phone.trim() || null,
+      email: settings.company.email.trim() || null,
+      cnpj: settings.company.cnpj.trim() || null,
+      address: settings.company.address.trim() || null,
+      city_state: settings.company.cityState.trim() || null,
+    }).eq('id', companyId);
+    if (companyError) throw companyError;
+
+    const { error: settingsError } = await client.from('company_settings').upsert({
+      company_id: companyId,
+      min_booking_notice_minutes: Math.max(0, settings.bookingRules.minAdvanceHours) * 60,
+      max_booking_days_ahead: settings.bookingRules.maxAdvanceDays,
+      cancellation_notice_hours: settings.bookingRules.cancellationNoticeHours,
+      slot_interval_minutes: settings.bookingRules.slotIntervalMinutes,
+      require_client_phone_confirmation: settings.bookingRules.requireClientPhoneConfirmation,
+      allow_simultaneous_per_professional: settings.bookingRules.allowSimultaneousPerProfessional,
+      whatsapp: settings.whatsapp,
+      preferences: settings.preferences,
+    }, { onConflict: 'company_id' });
+    if (settingsError) throw settingsError;
+
+    const { error: hoursError } = await client.from('business_hours').upsert(
+      settings.openingHours.map((day) => ({
+        company_id: companyId,
+        weekday: day.dayIndex,
+        is_open: day.active,
+        opens_at: day.active ? day.startTime || null : null,
+        closes_at: day.active ? day.endTime || null : null,
+        break_starts_at: null,
+        break_ends_at: null,
+      })),
+      { onConflict: 'company_id,weekday' }
+    );
+    if (hoursError) throw hoursError;
   },
 
   async saveService(companyId: string, service: ServiceItem): Promise<void> {
