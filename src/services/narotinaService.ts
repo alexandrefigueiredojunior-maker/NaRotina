@@ -53,7 +53,7 @@ export const narotinaService = {
 
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
-    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult] = await Promise.all([
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
@@ -61,8 +61,9 @@ export const narotinaService = {
       client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId).eq('is_active', true),
       client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
       client.from('business_hours').select('*').eq('company_id', companyId),
+      client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult]) {
       if (result.error) throw result.error;
     }
 
@@ -170,10 +171,15 @@ export const narotinaService = {
       company: {
         ...INITIAL_SETTINGS.company,
         ...company,
-        tradeName: company.tradeName || company.name,
-        cnpj: company.cnpj || '',
-        address: company.address || '',
-        cityState: company.cityState || '',
+        id: companyResult.data.id,
+        name: companyResult.data.name,
+        tradeName: companyResult.data.legal_name || companyResult.data.name,
+        phone: companyResult.data.phone || '',
+        email: companyResult.data.email || '',
+        cnpj: companyResult.data.cnpj || '',
+        address: companyResult.data.address || '',
+        cityState: companyResult.data.city_state || '',
+        timezone: companyResult.data.timezone || company.timezone,
       },
       openingHours: businessHoursResult.data?.length
         ? WEEKDAYS.map((day) => {
