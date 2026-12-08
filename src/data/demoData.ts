@@ -9,7 +9,7 @@ import {
   UserProfile,
 } from '../types/domain';
 
-export const TODAY_ISO = '2026-12-07';
+export const TODAY_ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 export const DEMO_USERS: UserProfile[] = [
   {
