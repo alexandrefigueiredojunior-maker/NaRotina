@@ -269,7 +269,7 @@ export function ServicesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Comissão (%)
+                Comissão deste serviço (%)
               </label>
               <input
                 type="number"
@@ -280,6 +280,7 @@ export function ServicesPage() {
                 required
                 className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
               />
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">Percentual do valor do serviço destinado ao profissional. Quando definido aqui, substitui a comissão padrão dele para este serviço.</p>
             </div>
           </div>
 
