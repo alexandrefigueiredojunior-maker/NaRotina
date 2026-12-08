@@ -16,8 +16,6 @@ export function TeamPage() {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<AccessRole>('profissional');
   const [commission, setCommission] = useState('50');
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [workStart, setWorkStart] = useState('09:00');
@@ -34,8 +32,6 @@ export function TeamPage() {
       setEditing(member);
       setName(member.name);
       setPhone(member.phone);
-      setEmail(member.email);
-      setRole(member.role);
       setCommission(String(member.defaultCommissionPercent));
       setServiceIds(member.serviceIds);
       const firstActiveDay = member.workSchedule.find((d) => d.active);
@@ -46,8 +42,6 @@ export function TeamPage() {
       setEditing(null);
       setName('');
       setPhone('');
-      setEmail('');
-      setRole('profissional');
       setCommission('50');
       setServiceIds(services.filter((s) => s.active).map((s) => s.id));
       setWorkStart('09:00');
@@ -63,7 +57,7 @@ export function TeamPage() {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
@@ -77,16 +71,17 @@ export function TeamPage() {
       { dayIndex: 0, label: 'Domingo', active: false, startTime: workStart, endTime: workEnd },
     ];
 
-    saveTeamMember({
+    try {
+      await saveTeamMember({
       id: editing?.id ?? `pro_${Date.now()}`,
       companyId: currentUser.companyId,
       name: name.trim(),
       phone: phone.trim(),
       email: email.trim(),
       avatarUrl: editing?.avatarUrl ?? '',
-      role,
+      role: 'profissional',
       defaultCommissionPercent: Math.min(100, Math.max(0, Number(commission) || 0)),
-      serviceIds: role === 'recepcionista' || role === 'gerente' ? [] : serviceIds,
+      serviceIds,
       workSchedule: baseSchedule.map((d) => ({
         ...d,
         startTime: d.active ? workStart : d.startTime,
@@ -94,8 +89,11 @@ export function TeamPage() {
       })),
       active,
       colorToken: editing?.colorToken ?? '#18181B',
-    });
-    setModalOpen(false);
+      });
+      setModalOpen(false);
+    } catch {
+      // O contexto exibe o erro de persistência na área principal.
+    }
   };
 
   return (
@@ -106,7 +104,7 @@ export function TeamPage() {
             Equipe
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Profissionais, níveis de acesso, serviços habilitados, comissões e horários de trabalho.
+            Profissionais, serviços habilitados, comissões e horários de trabalho.
           </p>
         </div>
 
@@ -129,8 +127,6 @@ export function TeamPage() {
             [
               { id: 'all', label: 'Todos' },
               { id: 'proprietario', label: 'Proprietário' },
-              { id: 'gerente', label: 'Gerente' },
-              { id: 'recepcionista', label: 'Recepcionista' },
               { id: 'profissional', label: 'Profissional' },
             ] as const
           ).map((tab) => (
@@ -193,7 +189,7 @@ export function TeamPage() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => toggleTeamMemberActive(member.id)}
+                      onClick={() => { void toggleTeamMemberActive(member.id).catch(() => undefined); }}
                       className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                     >
                       {member.active ? 'Desativar' : 'Ativar'}
@@ -252,7 +248,7 @@ export function TeamPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'Editar membro da equipe' : 'Novo membro da equipe'}
-        subtitle="Defina nível de acesso, comissão padrão, horários e serviços vinculados."
+        subtitle="Cadastre o profissional, sua comissão, horários e serviços habilitados."
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -277,46 +273,21 @@ export function TeamPage() {
                 className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
-              />
-            </div>
+
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Nível de acesso
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as AccessRole)}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
-              >
-                <option value="proprietario">Proprietário</option>
-                <option value="gerente">Gerente</option>
-                <option value="recepcionista">Recepcionista</option>
-                <option value="profissional">Profissional</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Comissão padrão (%)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={commission}
-                onChange={(e) => setCommission(e.target.value)}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              Comissão padrão (%)
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={commission}
+              onChange={(e) => setCommission(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
