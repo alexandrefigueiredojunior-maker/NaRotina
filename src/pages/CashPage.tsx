@@ -15,11 +15,14 @@ import { Modal } from '../components/ui/Modal';
 export function CashPage() {
   const {
     cashEntries,
+    commissionEntries,
+    commissionPayouts,
     appointments,
     permissions,
     currentUser,
     addCashEntry,
     confirmAppointmentIntoCash,
+    recordCommissionPayout,
   } = useApp();
 
   const [periodFilter, setPeriodFilter] = useState<'today' | '7d' | 'month' | 'all'>('all');
@@ -37,6 +40,12 @@ export function CashPage() {
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const [isSavingEntry, setIsSavingEntry] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [commissionProfessionalId, setCommissionProfessionalId] = useState<string | null>(null);
+  const [commissionAmount, setCommissionAmount] = useState('');
+  const [commissionMethod, setCommissionMethod] = useState<PaymentMethod>('pix');
+  const [commissionNotes, setCommissionNotes] = useState('');
+  const [isSavingCommission, setIsSavingCommission] = useState(false);
+  const [commissionFeedback, setCommissionFeedback] = useState<string | null>(null);
 
   const pendingConference = useMemo(
     () =>
@@ -45,6 +54,60 @@ export function CashPage() {
       ),
     [appointments]
   );
+
+  const pendingCommissionGroups = useMemo(() => {
+    const groups = new Map<string, { professionalId: string; professionalName: string; entries: CommissionEntry[]; total: number }>();
+    commissionEntries.filter((entry) => entry.remainingAmount > 0.009 && (entry.status === 'pending' || entry.status === 'partially_paid')).forEach((entry) => {
+      const group = groups.get(entry.professionalId) ?? {
+        professionalId: entry.professionalId,
+        professionalName: entry.professionalName,
+        entries: [],
+        total: 0,
+      };
+      group.entries.push(entry);
+      group.total += entry.remainingAmount;
+      groups.set(entry.professionalId, group);
+    });
+    return Array.from(groups.values()).sort((a, b) => a.professionalName.localeCompare(b.professionalName));
+  }, [commissionEntries]);
+
+  const selectedCommissionGroup = pendingCommissionGroups.find((group) => group.professionalId === commissionProfessionalId) ?? null;
+
+  const openCommissionModal = (professionalId: string) => {
+    const group = pendingCommissionGroups.find((item) => item.professionalId === professionalId);
+    if (!group) return;
+    setCommissionProfessionalId(professionalId);
+    setCommissionAmount(group.total.toFixed(2));
+    setCommissionMethod('pix');
+    setCommissionNotes('');
+    setCommissionFeedback(null);
+  };
+
+  const submitCommissionPayout = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedCommissionGroup) return;
+    const numeric = Number(commissionAmount);
+    if (!Number.isFinite(numeric) || numeric <= 0 || numeric - selectedCommissionGroup.total > 0.009) {
+      setCommissionFeedback('Informe um valor maior que zero e até o saldo pendente de ' + formatCurrencyBRL(selectedCommissionGroup.total) + '.');
+      return;
+    }
+    setIsSavingCommission(true);
+    setCommissionFeedback(null);
+    try {
+      await recordCommissionPayout(
+        selectedCommissionGroup.professionalId,
+        selectedCommissionGroup.entries.map((entry) => entry.id),
+        commissionMethod,
+        numeric,
+        commissionNotes
+      );
+      setCommissionProfessionalId(null);
+    } catch (error) {
+      setCommissionFeedback(error instanceof Error ? error.message : 'Não foi possível registrar o pagamento.');
+    } finally {
+      setIsSavingCommission(false);
+    }
+  };
 
   const filteredEntries = useMemo(() => {
     return cashEntries.filter((entry) => {
@@ -237,6 +300,51 @@ export function CashPage() {
         </section>
       ) : null}
 
+      <section className="rounded-lg border border-zinc-200 bg-white p-5 space-y-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Comissões dos profissionais</h2>
+            <p className="text-xs text-zinc-500">Valores gerados ao concluir atendimentos, independentemente da conferência do recebimento do cliente.</p>
+          </div>
+          <span className="text-sm font-semibold text-zinc-900 tabular-nums">
+            {formatCurrencyBRL(pendingCommissionGroups.reduce((sum, group) => sum + group.total, 0))} pendentes
+          </span>
+        </div>
+        {pendingCommissionGroups.length ? (
+          <div className="divide-y divide-zinc-100">
+            {pendingCommissionGroups.map((group) => (
+              <div key={group.professionalId} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-zinc-900">{group.professionalName}</p>
+                  <p className="text-xs text-zinc-500">{group.entries.length} comissão(ões) · {formatCurrencyBRL(group.total)} a pagar</p>
+                </div>
+                <button type="button" onClick={() => openCommissionModal(group.professionalId)} className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800">
+                  Pagar comissão
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">Nenhuma comissão pendente no momento.</p>
+        )}
+        {commissionPayouts.length > 0 ? (
+          <div className="border-t border-zinc-100 pt-4">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Últimos pagamentos de comissão</h3>
+            <div className="divide-y divide-zinc-100">
+              {commissionPayouts.slice(0, 8).map((payout) => (
+                <div key={payout.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-zinc-800">{payout.professionalName}</p>
+                    <p className="text-xs text-zinc-500">{formatDateTimeBR(payout.paidAt)} · {PAYMENT_METHOD_LABELS[payout.paymentMethod]}</p>
+                  </div>
+                  <span className="shrink-0 font-mono font-semibold text-red-700">- {formatCurrencyBRL(payout.amount)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
       {/* Filtros do histórico */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-zinc-200 bg-white p-3.5">
         <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-zinc-100 p-1">
@@ -378,6 +486,49 @@ export function CashPage() {
             <div className="rounded-lg bg-zinc-50 p-3 text-sm flex items-center justify-between"><span className="text-zinc-600">Total informado</span><strong>{formatCurrencyBRL(paymentSplits.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong></div>
             {feedback ? <p className="text-sm text-red-600">{feedback}</p> : null}
             <div className="flex justify-end gap-2 border-t border-zinc-200 pt-3"><button type="button" disabled={isSavingPayment} onClick={() => setPaymentAppointment(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">Cancelar</button><button type="submit" disabled={isSavingPayment} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSavingPayment ? 'Registrando...' : 'Confirmar recebimento'}</button></div>
+          </form>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={!!commissionProfessionalId}
+        onClose={() => !isSavingCommission && setCommissionProfessionalId(null)}
+        title="Pagar comissão"
+        subtitle={selectedCommissionGroup ? selectedCommissionGroup.professionalName + ' · Saldo pendente ' + formatCurrencyBRL(selectedCommissionGroup.total) : ''}
+      >
+        {selectedCommissionGroup ? (
+          <form onSubmit={submitCommissionPayout} className="space-y-4">
+            <div className="rounded-lg bg-zinc-50 p-3">
+              <p className="text-xs text-zinc-500">Comissões incluídas (das mais antigas para as recentes)</p>
+              <div className="mt-2 space-y-1">
+                {selectedCommissionGroup.entries.map((entry) => (
+                  <div key={entry.id} className="flex justify-between gap-3 text-xs">
+                    <span className="text-zinc-700">{entry.serviceName} · {entry.appointmentDate || 'Atendimento'}</span>
+                    <span className="font-mono text-zinc-800">{formatCurrencyBRL(entry.remainingAmount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Valor a pagar (R$)</label>
+              <input type="number" min="0.01" max={selectedCommissionGroup.total.toFixed(2)} step="0.01" value={commissionAmount} onChange={(event) => setCommissionAmount(event.target.value)} required className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" />
+              <p className="mt-1 text-xs text-zinc-500">Você pode pagar uma parte agora e quitar o restante depois.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Forma de pagamento</label>
+              <select value={commissionMethod} onChange={(event) => setCommissionMethod(event.target.value as PaymentMethod)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
+                <option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="cartao_debito">Débito</option><option value="cartao_credito">Crédito</option><option value="transferencia">Transferência</option><option value="outro">Outro</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Observação (opcional)</label>
+              <input value={commissionNotes} onChange={(event) => setCommissionNotes(event.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" placeholder="Ex.: adiantamento de comissão" />
+            </div>
+            {commissionFeedback ? <p className="text-sm text-red-600">{commissionFeedback}</p> : null}
+            <div className="flex justify-end gap-2 border-t border-zinc-200 pt-3">
+              <button type="button" disabled={isSavingCommission} onClick={() => setCommissionProfessionalId(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">Cancelar</button>
+              <button type="submit" disabled={isSavingCommission} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSavingCommission ? 'Registrando...' : 'Confirmar pagamento'}</button>
+            </div>
           </form>
         ) : null}
       </Modal>
