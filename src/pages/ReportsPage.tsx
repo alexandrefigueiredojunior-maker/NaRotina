@@ -54,7 +54,10 @@ export function ReportsPage() {
     inPeriod(entry.appointmentDate) && (professionalId === 'all' || entry.professionalId === professionalId)
   );
   const commissionsGenerated = selectedCommissions.reduce((sum, entry) => sum + entry.amount, 0);
-  const selectedPayouts = commissionPayouts.filter((payout) =>\n    inPeriod(payout.paidAt.slice(0, 10)) && (professionalId === 'all' || payout.professionalId === professionalId)\n  );\n  const commissionsPaid = selectedPayouts.reduce((sum, payout) => sum + payout.amount, 0);
+  const selectedPayouts = commissionPayouts.filter((payout) =>
+    inPeriod(payout.paidAt.slice(0, 10)) && (professionalId === 'all' || payout.professionalId === professionalId)
+  );
+  const commissionsPaid = selectedPayouts.reduce((sum, payout) => sum + payout.amount, 0);
   const cancellations = periodAppointments.filter((apt) => apt.status === 'cancelado').length;
   const noShows = periodAppointments.filter((apt) => apt.status === 'falta').length;
 
