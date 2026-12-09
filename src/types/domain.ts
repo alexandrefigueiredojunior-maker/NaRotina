@@ -150,6 +150,31 @@ export interface Appointment {
   remainingDue?: number;
 }
 
+export interface CommissionEntry {
+  id: string;
+  professionalId: string;
+  professionalName: string;
+  appointmentId: string;
+  appointmentDate: string;
+  serviceName: string;
+  amount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  commissionPercent: number;
+  status: 'pending' | 'partially_paid' | 'paid' | 'cancelled';
+  createdAt: string;
+}
+
+export interface CommissionPayout {
+  id: string;
+  professionalId: string;
+  professionalName: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  paidAt: string;
+  notes?: string;
+}
+
 export interface CashEntry {
   id: string;
   companyId: string;
