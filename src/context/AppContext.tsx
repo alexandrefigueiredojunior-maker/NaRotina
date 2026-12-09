@@ -4,6 +4,8 @@ import {
   Company,
   AppointmentStatus,
   CashEntry,
+  CommissionEntry,
+  CommissionPayout,
   PaymentSplit,
   Client,
   CompanySettings,
@@ -43,6 +45,9 @@ interface AppContextValue {
   updateAppointment: (appointment: Appointment) => void;
   deleteAppointment: (id: string) => Promise<void>;
   cashEntries: CashEntry[];
+  commissionEntries: CommissionEntry[];
+  commissionPayouts: CommissionPayout[];
+  recordCommissionPayout: (professionalId: string, commissionEntryIds: string[], method: PaymentSplit['method'], amount: number, notes?: string) => Promise<void>;
   addCashEntry: (entry: Omit<CashEntry, 'id' | 'companyId' | 'recordedByUserId' | 'recordedByName'>) => Promise<void>;
   confirmAppointmentIntoCash: (appointmentId: string, payments: PaymentSplit[]) => Promise<void>;
   notifications: NotificationItem[];
@@ -65,6 +70,8 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
   const [clients, setClients] = useState<Client[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
+  const [commissionEntries, setCommissionEntries] = useState<CommissionEntry[]>([]);
+  const [commissionPayouts, setCommissionPayouts] = useState<CommissionPayout[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
 
@@ -93,6 +100,8 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
       setClients(snapshot.clients);
       setAppointments(snapshot.appointments);
       setCashEntries(snapshot.cashEntries);
+      setCommissionEntries(snapshot.commissionEntries);
+      setCommissionPayouts(snapshot.commissionPayouts);
     } catch (err) {
       console.error('[NaRotina] loadWorkspace:', err);
       setError(err instanceof Error ? err.message : 'Não foi possível carregar os dados da unidade. Tente novamente.');
@@ -260,6 +269,21 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
     [currentUser.companyId, permissions.canManageCash, reloadWorkspace]
   );
 
+  const recordCommissionPayout = useCallback(
+    async (professionalId: string, commissionEntryIds: string[], method: PaymentSplit['method'], amount: number, notes?: string): Promise<void> => {
+      if (!permissions.canManageCash) throw new Error('Você não possui permissão para pagar comissões.');
+      try {
+        await narotinaService.recordCommissionPayout(currentUser.companyId, professionalId, commissionEntryIds, method, amount, notes);
+        await reloadWorkspace();
+      } catch (err) {
+        console.error('[NaRotina] recordCommissionPayout:', err);
+        setError(err instanceof Error ? err.message : 'Não foi possível registrar o pagamento das comissões.');
+        throw err;
+      }
+    },
+    [currentUser.companyId, permissions.canManageCash, reloadWorkspace]
+  );
+
   const markNotificationRead = useCallback((id: string) => {
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, read: true } : item))
@@ -297,6 +321,9 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
         updateAppointment,
         deleteAppointment,
         cashEntries,
+        commissionEntries,
+        commissionPayouts,
+        recordCommissionPayout,
         addCashEntry,
         confirmAppointmentIntoCash,
         notifications,
