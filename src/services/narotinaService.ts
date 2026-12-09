@@ -373,8 +373,8 @@ export const narotinaService = {
     for (const item of commissionPayoutItemsResult.data ?? []) {
       paidByCommission.set(item.commission_entry_id, (paidByCommission.get(item.commission_entry_id) ?? 0) + Number(item.amount));
     }
-    const appointmentById = new Map(appointments.map((appointment) => [appointment.id, appointment]));
-    const itemById = new Map((appointmentItemsResult.data ?? []).map((item: any) => [item.id, item]));
+    const appointmentById = new Map<string, Appointment>(appointments.map((appointment) => [appointment.id, appointment] as const));
+    const itemById = new Map<string, any>((appointmentItemsResult.data ?? []).map((item: any) => [item.id, item] as const));
     const commissionEntries: CommissionEntry[] = (commissionEntriesResult.data ?? []).map((row: any) => {
       const appointment = appointmentById.get(row.appointment_id);
       const item: any = itemById.get(row.appointment_item_id);
@@ -395,7 +395,7 @@ export const narotinaService = {
         createdAt: row.created_at,
       };
     });
-    const cashEntryById = new Map((cashEntriesResult.data ?? []).map((row: any) => [row.id, row]));
+    const cashEntryById = new Map<string, any>((cashEntriesResult.data ?? []).map((row: any) => [row.id, row] as const));
     const commissionPayouts: CommissionPayout[] = (commissionPayoutsResult.data ?? []).map((row: any) => {
       const cash: any = cashEntryById.get(row.cash_entry_id);
       return {
@@ -404,7 +404,7 @@ export const narotinaService = {
         professionalName: team.find((member) => member.id === row.professional_id)?.name ?? 'Profissional',
         amount: Number(cash?.amount ?? 0),
         paymentMethod: DB_TO_UI_PAYMENT_METHOD[cash?.payment_method] ?? 'outro',
-        paidAt: row.paid_at,
+        paidAt: (() => { const paid = dateTimePartsInZone(row.paid_at, timezone); return `${paid.date} ${paid.time}`; })(),
         notes: row.notes ?? undefined,
       };
     });
