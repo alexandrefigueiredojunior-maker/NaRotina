@@ -1,4 +1,4 @@
-import { Company, CompanySettings, Appointment, CashEntry, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
+import { Company, CompanySettings, Appointment, CashEntry, CommissionEntry, CommissionPayout, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
 import { INITIAL_SETTINGS } from '../data/demoData';
 import { supabase } from './supabaseClient';
 
@@ -9,6 +9,8 @@ export interface WorkspaceSnapshot {
   clients: Client[];
   appointments: Appointment[];
   cashEntries: CashEntry[];
+  commissionEntries: CommissionEntry[];
+  commissionPayouts: CommissionPayout[];
 }
 
 const WEEKDAYS = [
@@ -129,7 +131,7 @@ export const narotinaService = {
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
     const canManageCash = currentUser.role === 'proprietario' || currentUser.permissions?.manage_cash === true;
-    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult] = await Promise.all([
+    const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult, commissionEntriesResult, commissionPayoutItemsResult, commissionPayoutsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
@@ -142,8 +144,11 @@ export const narotinaService = {
       client.from('appointment_items').select('*').eq('company_id', companyId),
       canManageCash ? client.from('cash_entries').select('*').eq('company_id', companyId).order('occurred_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
       canManageCash ? client.from('payments').select('appointment_id, amount, status').eq('company_id', companyId).eq('status', 'paid') : Promise.resolve({ data: [], error: null } as any),
+      canManageCash ? client.from('commission_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
+      canManageCash ? client.from('commission_payout_items').select('commission_entry_id, amount').eq('company_id', companyId) : Promise.resolve({ data: [], error: null } as any),
+      canManageCash ? client.from('commission_payouts').select('*').eq('company_id', companyId).order('paid_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
     ]);
-    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult]) {
+    for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult, commissionEntriesResult, commissionPayoutItemsResult, commissionPayoutsResult]) {
       if (result.error) throw result.error;
     }
 
@@ -364,7 +369,47 @@ export const narotinaService = {
       };
     });
 
-    return { settings, team, services, clients: clientsWithHistory, appointments, cashEntries };
+    const paidByCommission = new Map<string, number>();
+    for (const item of commissionPayoutItemsResult.data ?? []) {
+      paidByCommission.set(item.commission_entry_id, (paidByCommission.get(item.commission_entry_id) ?? 0) + Number(item.amount));
+    }
+    const appointmentById = new Map(appointments.map((appointment) => [appointment.id, appointment]));
+    const itemById = new Map((appointmentItemsResult.data ?? []).map((item: any) => [item.id, item]));
+    const commissionEntries: CommissionEntry[] = (commissionEntriesResult.data ?? []).map((row: any) => {
+      const appointment = appointmentById.get(row.appointment_id);
+      const item: any = itemById.get(row.appointment_item_id);
+      const paidAmount = Number((paidByCommission.get(row.id) ?? 0).toFixed(2));
+      const commissionAmount = Number(row.amount);
+      return {
+        id: row.id,
+        professionalId: row.professional_id,
+        professionalName: team.find((member) => member.id === row.professional_id)?.name ?? 'Profissional',
+        appointmentId: row.appointment_id,
+        appointmentDate: appointment?.date ?? '',
+        serviceName: item?.service_name_snapshot ?? 'Serviço',
+        amount: commissionAmount,
+        paidAmount,
+        remainingAmount: Math.max(0, Number((commissionAmount - paidAmount).toFixed(2))),
+        commissionPercent: Number(row.commission_percent),
+        status: row.status,
+        createdAt: row.created_at,
+      };
+    });
+    const cashEntryById = new Map((cashEntriesResult.data ?? []).map((row: any) => [row.id, row]));
+    const commissionPayouts: CommissionPayout[] = (commissionPayoutsResult.data ?? []).map((row: any) => {
+      const cash: any = cashEntryById.get(row.cash_entry_id);
+      return {
+        id: row.id,
+        professionalId: row.professional_id,
+        professionalName: team.find((member) => member.id === row.professional_id)?.name ?? 'Profissional',
+        amount: Number(cash?.amount ?? 0),
+        paymentMethod: DB_TO_UI_PAYMENT_METHOD[cash?.payment_method] ?? 'outro',
+        paidAt: row.paid_at,
+        notes: row.notes ?? undefined,
+      };
+    });
+
+    return { settings, team, services, clients: clientsWithHistory, appointments, cashEntries, commissionEntries, commissionPayouts };
   },
 
   async saveSettings(companyId: string, settings: CompanySettings): Promise<void> {
@@ -529,6 +574,26 @@ export const narotinaService = {
     });
     if (error) throw error;
     if (!data) throw new Error('O recebimento não foi confirmado pelo banco.');
+  },
+
+  async recordCommissionPayout(
+    companyId: string,
+    professionalId: string,
+    commissionEntryIds: string[],
+    method: PaymentSplit['method'],
+    amount: number,
+    notes?: string
+  ): Promise<void> {
+    const { data, error } = await requireSupabase().rpc('record_commission_payout', {
+      p_company_id: companyId,
+      p_professional_id: professionalId,
+      p_commission_entry_ids: commissionEntryIds,
+      p_method: UI_TO_DB_PAYMENT_METHOD[method],
+      p_amount: Number(amount.toFixed(2)),
+      p_notes: notes?.trim() || null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('O pagamento da comissão não foi confirmado pelo banco.');
   },
 
   async saveClient(companyId: string, clientData: Client): Promise<Client> {
