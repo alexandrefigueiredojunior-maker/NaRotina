@@ -116,7 +116,21 @@ export function TeamAccessPanel() {
       },
     });
     if (inviteError || data?.error) {
-      setError(data?.error || inviteError?.message || 'Não foi possível enviar o convite.');
+      const details = data?.details;
+      const diagnostic = [
+        data?.code ? `Código: ${data.code}` : '',
+        details?.message ? `Detalhe: ${details.message}` : '',
+        details?.code ? `Código Supabase: ${details.code}` : '',
+        details?.status ? `Status: ${details.status}` : '',
+        data?.requestId ? `Referência: ${data.requestId}` : '',
+      ].filter(Boolean).join(' | ');
+      console.error('[NaRotina] Falha ao convidar integrante', {
+        code: data?.code,
+        details,
+        requestId: data?.requestId,
+        invokeError: inviteError?.message,
+      });
+      setError([data?.error || inviteError?.message || 'Não foi possível enviar o convite.', diagnostic].filter(Boolean).join(' — '));
     } else {
       setNotice(data?.message || 'Convite enviado.');
       setName('');
