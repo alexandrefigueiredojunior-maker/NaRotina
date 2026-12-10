@@ -180,7 +180,7 @@ export function TeamAccessPanel() {
             </label>
             <label className="text-xs font-medium text-zinc-700">Perfil de acesso
               <select value={role} onChange={(e) => { const next = e.target.value as Exclude<AccessRole, 'owner'>; setRole(next); setInvitePermissions(defaultPermissions(next)); }} className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
-                <option value="professional">Profissional</option>
+                <option value="professional" disabled={member.role !== 'professional'}>Profissional</option>
                 <option value="receptionist">Recepcionista</option>
                 <option value="manager">Gerente</option>
               </select>
