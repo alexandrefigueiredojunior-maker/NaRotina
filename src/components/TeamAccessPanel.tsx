@@ -180,7 +180,7 @@ export function TeamAccessPanel() {
             </label>
             <label className="text-xs font-medium text-zinc-700">Perfil de acesso
               <select value={role} onChange={(e) => { const next = e.target.value as Exclude<AccessRole, 'owner'>; setRole(next); setInvitePermissions(defaultPermissions(next)); }} className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
-                <option value="professional" disabled={member.role !== 'professional'}>Profissional</option>
+                <option value="professional">Profissional</option>
                 <option value="receptionist">Recepcionista</option>
                 <option value="manager">Gerente</option>
               </select>
@@ -243,7 +243,7 @@ export function TeamAccessPanel() {
                       {isOwner && <option value="owner">Proprietário</option>}
                       <option value="manager">Gerente</option>
                       <option value="receptionist">Recepcionista</option>
-                      <option value="professional">Profissional</option>
+                      <option value="professional" disabled={member.role !== 'professional'}>Profissional</option>
                     </select>
                     {canEdit && <button type="button" disabled={savingId === member.id} onClick={() => void updateMember(member, { is_active: !member.is_active })} className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 disabled:opacity-60">{member.is_active ? 'Desativar' : 'Reativar'}</button>}
                   </div>
