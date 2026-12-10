@@ -10,7 +10,9 @@ type PermissionKey =
   | 'manage_team'
   | 'manage_services'
   | 'manage_settings'
-  | 'view_all_schedules';
+  | 'view_all_schedules'
+  | 'manage_schedule'
+  | 'manage_clients';
 
 type AccessMember = {
   id: string;
@@ -29,6 +31,8 @@ const permissionLabels: { key: PermissionKey; label: string }[] = [
   { key: 'manage_services', label: 'Gerenciar serviços' },
   { key: 'manage_settings', label: 'Alterar configurações' },
   { key: 'view_all_schedules', label: 'Visualizar agenda de todos' },
+  { key: 'manage_schedule', label: 'Gerenciar horários e bloqueios' },
+  { key: 'manage_clients', label: 'Editar e excluir clientes' },
 ];
 
 function defaultPermissions(role: Exclude<AccessRole, 'owner'>): Record<string, boolean> {
@@ -39,6 +43,8 @@ function defaultPermissions(role: Exclude<AccessRole, 'owner'>): Record<string, 
     manage_services: role === 'manager',
     manage_settings: false,
     view_all_schedules: role !== 'professional',
+    manage_schedule: role === 'manager' || role === 'receptionist',
+    manage_clients: role === 'manager' || role === 'receptionist',
   };
 }
 
