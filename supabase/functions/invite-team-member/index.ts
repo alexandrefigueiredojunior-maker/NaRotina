@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     const professionalId = body.professionalId ? String(body.professionalId) : null;
     const rawPermissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
 
-    if (!companyId || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || fullName.length < 2 || fullName.length > 120) {
+    if (!companyId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || fullName.length < 2 || fullName.length > 120) {
       return response({ error: "Informe nome, e-mail e empresa válidos.", code: "INVALID_INPUT", requestId }, 400);
     }
     if (!allowedRoles.has(role)) return response({ error: "Perfil de acesso inválido.", code: "INVALID_ROLE", requestId }, 400);
