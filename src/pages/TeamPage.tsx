@@ -5,6 +5,7 @@ import { AccessRole, TeamMember } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
+import { TeamAccessPanel } from '../components/TeamAccessPanel';
 
 export function TeamPage() {
   const { team, services, saveTeamMember, toggleTeamMemberActive, currentUser, permissions } =
@@ -118,6 +119,8 @@ export function TeamPage() {
           </button>
         ) : null}
       </div>
+
+      <TeamAccessPanel />
 
       {/* Filtro por nível de acesso */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3.5">
