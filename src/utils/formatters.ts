@@ -82,7 +82,7 @@ export function getRolePermissions(role: string) {
     case 'proprietario':
       return {
         canManageCash: true,
-        canViewReports: true,
+        canViewReports: false,
         canManageTeam: true,
         canManageServices: true,
         canManageSettings: true,
@@ -97,7 +97,7 @@ export function getRolePermissions(role: string) {
         canManageTeam: true,
         canManageServices: true,
         canManageSettings: false,
-        canViewAllSchedules: true,
+        canViewAllSchedules: false,
       };
     case 'recepcionista':
       return {
@@ -106,7 +106,7 @@ export function getRolePermissions(role: string) {
         canManageTeam: false,
         canManageServices: false,
         canManageSettings: false,
-        canViewAllSchedules: true,
+        canViewAllSchedules: false,
       };
     case 'profissional':
     default:
