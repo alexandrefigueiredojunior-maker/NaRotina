@@ -131,6 +131,7 @@ export const narotinaService = {
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
     const canManageCash = currentUser.role === 'proprietario' || currentUser.permissions?.manage_cash === true;
+    const canViewFinancialData = canManageCash || currentUser.role === 'gerente' || currentUser.permissions?.view_reports === true;
     const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult, commissionEntriesResult, commissionPayoutItemsResult, commissionPayoutsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
@@ -142,11 +143,11 @@ export const narotinaService = {
       client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
       client.from('appointments').select('*').eq('company_id', companyId).order('starts_at', { ascending: true }),
       client.from('appointment_items').select('*').eq('company_id', companyId),
-      canManageCash ? client.from('cash_entries').select('*').eq('company_id', companyId).order('occurred_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
-      canManageCash ? client.from('payments').select('appointment_id, amount, status').eq('company_id', companyId).eq('status', 'paid') : Promise.resolve({ data: [], error: null } as any),
-      canManageCash ? client.from('commission_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
-      canManageCash ? client.from('commission_payout_items').select('commission_entry_id, amount').eq('company_id', companyId) : Promise.resolve({ data: [], error: null } as any),
-      canManageCash ? client.from('commission_payouts').select('*').eq('company_id', companyId).order('paid_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
+      canViewFinancialData ? client.from('cash_entries').select('*').eq('company_id', companyId).order('occurred_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
+      canViewFinancialData ? client.from('payments').select('appointment_id, amount, status').eq('company_id', companyId).eq('status', 'paid') : Promise.resolve({ data: [], error: null } as any),
+      canViewFinancialData ? client.from('commission_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
+      canViewFinancialData ? client.from('commission_payout_items').select('commission_entry_id, amount').eq('company_id', companyId) : Promise.resolve({ data: [], error: null } as any),
+      canViewFinancialData ? client.from('commission_payouts').select('*').eq('company_id', companyId).order('paid_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
     ]);
     for (const result of [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult, commissionEntriesResult, commissionPayoutItemsResult, commissionPayoutsResult]) {
       if (result.error) throw result.error;
