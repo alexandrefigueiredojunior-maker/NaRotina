@@ -137,7 +137,7 @@ export const narotinaService = {
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
       client.from('company_settings').select('*').eq('company_id', companyId).maybeSingle(),
       client.from('professional_services').select('professional_id, service_id').eq('company_id', companyId),
-      client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId).eq('is_active', true),
+      client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId),
       client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
       client.from('business_hours').select('*').eq('company_id', companyId),
       client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
