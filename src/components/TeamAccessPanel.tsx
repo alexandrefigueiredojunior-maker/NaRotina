@@ -115,24 +115,32 @@ export function TeamAccessPanel() {
         professionalId: professionalId || null,
       },
     });
-    if (inviteError || data?.error) {
-      const details = data?.details;
+    let responseData: any = data;
+    if (inviteError && inviteError.context instanceof Response) {
+      try {
+        responseData = await inviteError.context.clone().json();
+      } catch (parseError) {
+        console.warn('[NaRotina] Não foi possível interpretar a resposta da Edge Function', parseError);
+      }
+    }
+    if (inviteError || responseData?.error) {
+      const details = responseData?.details;
       const diagnostic = [
-        data?.code ? `Código: ${data.code}` : '',
+        responseData?.code ? `Código: ${data.code}` : '',
         details?.message ? `Detalhe: ${details.message}` : '',
         details?.code ? `Código Supabase: ${details.code}` : '',
         details?.status ? `Status: ${details.status}` : '',
-        data?.requestId ? `Referência: ${data.requestId}` : '',
+        responseData?.requestId ? `Referência: ${data.requestId}` : '',
       ].filter(Boolean).join(' | ');
       console.error('[NaRotina] Falha ao convidar integrante', {
-        code: data?.code,
+        code: responseData?.code,
         details,
-        requestId: data?.requestId,
+        requestId: responseData?.requestId,
         invokeError: inviteError?.message,
       });
-      setError([data?.error || inviteError?.message || 'Não foi possível enviar o convite.', diagnostic].filter(Boolean).join(' — '));
+      setError([responseData?.error || inviteError?.message || 'Não foi possível enviar o convite.', diagnostic].filter(Boolean).join(' — '));
     } else {
-      setNotice(data?.message || 'Convite enviado.');
+      setNotice(responseData?.message || 'Convite enviado.');
       setName('');
       setEmail('');
       setPhone('');
