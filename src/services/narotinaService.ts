@@ -131,7 +131,7 @@ export const narotinaService = {
   async loadWorkspace(companyId: string, company: Company, currentUser: UserProfile): Promise<WorkspaceSnapshot> {
     const client = requireSupabase();
     const canManageCash = currentUser.role === 'proprietario' || currentUser.permissions?.manage_cash === true;
-    const canViewFinancialData = canManageCash || currentUser.role === 'gerente' || currentUser.permissions?.view_reports === true;
+    const canViewFinancialData = canManageCash || currentUser.permissions?.view_reports === true;
     const [servicesResult, clientsResult, settingsResult, linksResult, membersResult, professionalsResult, businessHoursResult, companyResult, appointmentsResult, appointmentItemsResult, cashEntriesResult, paymentsResult, commissionEntriesResult, commissionPayoutItemsResult, commissionPayoutsResult] = await Promise.all([
       client.from('services').select('*').eq('company_id', companyId).order('display_order'),
       client.from('clients').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
