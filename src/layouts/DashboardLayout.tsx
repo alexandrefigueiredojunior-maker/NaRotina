@@ -41,6 +41,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     setActiveSection,
     settings,
     currentUser,
+    permissions,
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -50,6 +51,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.id === 'team') return permissions.canManageTeam;
+    if (item.id === 'services') return permissions.canManageServices;
+    if (item.id === 'cash') return permissions.canManageCash;
+    if (item.id === 'reports') return permissions.canViewReports;
+    if (item.id === 'settings') return permissions.canManageSettings;
+    return true;
+  });
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -86,7 +96,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Menu principal">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
             return (
@@ -150,7 +160,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Menu móvel">
-              {NAV_ITEMS.map((item) => {
+              {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeSection === item.id;
                 return (
