@@ -126,11 +126,11 @@ export function TeamAccessPanel() {
     if (inviteError || responseData?.error) {
       const details = responseData?.details;
       const diagnostic = [
-        responseData?.code ? `Código: ${data.code}` : '',
+        responseData?.code ? `Código: ${responseData.code}` : '',
         details?.message ? `Detalhe: ${details.message}` : '',
         details?.code ? `Código Supabase: ${details.code}` : '',
         details?.status ? `Status: ${details.status}` : '',
-        responseData?.requestId ? `Referência: ${data.requestId}` : '',
+        responseData?.requestId ? `Referência: ${responseData.requestId}` : '',
       ].filter(Boolean).join(' | ');
       console.error('[NaRotina] Falha ao convidar integrante', {
         code: responseData?.code,
