@@ -187,14 +187,16 @@ export function TeamAccessPanel() {
             </label>
           </div>
 
-          {role === 'professional' && unlinkedProfessionals.length > 0 && (
-            <label className="block text-xs font-medium text-zinc-700">Vincular a um profissional já cadastrado (opcional)
-              <select value={professionalId} onChange={(e) => setProfessionalId(e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
-                <option value="">Criar somente o acesso; vincular depois</option>
+          {role === 'professional' && (
+            <label className="block text-xs font-medium text-zinc-700">Vincular a um profissional já cadastrado
+              <select required value={professionalId} onChange={(e) => setProfessionalId(e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
+                <option value="">Selecione o profissional</option>
                 {unlinkedProfessionals.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
           )}
+
+          {role === 'professional' && unlinkedProfessionals.length === 0 && <p className="text-xs text-amber-700">Cadastre primeiro o profissional na lista abaixo. Depois volte aqui para vincular o acesso.</p>}
 
           <div>
             <p className="mb-2 text-xs font-semibold text-zinc-700">Permissões adicionais</p>
@@ -213,7 +215,7 @@ export function TeamAccessPanel() {
           <p className="text-xs text-zinc-500">O convite será enviado por e-mail. O integrante precisará aceitar e criar/confirmar a senha para entrar.</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setOpenInvite(false)} className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700">Cancelar</button>
-            <button disabled={sending} type="submit" className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60">
+            <button disabled={sending || (role === 'professional' && (!professionalId || unlinkedProfessionals.length === 0))} type="submit" className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60">
               {sending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
               {sending ? 'Enviando...' : 'Enviar convite'}
             </button>
