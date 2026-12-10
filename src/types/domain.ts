@@ -83,6 +83,7 @@ export interface WorkScheduleDay {
 export interface TeamMember {
   id: string;
   companyId: string;
+  membershipId?: string;
   name: string;
   phone: string;
   email: string;
