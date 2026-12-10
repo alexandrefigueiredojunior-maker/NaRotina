@@ -212,6 +212,7 @@ export const narotinaService = {
       return {
         id: row.id,
         companyId,
+        membershipId: membership?.id,
         name: row.display_name,
         phone: row.phone ?? profile?.phone ?? '',
         email: membership?.user_id === currentUser.id ? currentUser.email : '',
