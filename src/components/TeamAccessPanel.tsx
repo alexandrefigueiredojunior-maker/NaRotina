@@ -31,13 +31,6 @@ const permissionLabels: { key: PermissionKey; label: string }[] = [
   { key: 'view_all_schedules', label: 'Visualizar agenda de todos' },
 ];
 
-const roleLabels: Record<AccessRole, string> = {
-  owner: 'Proprietário',
-  manager: 'Gerente',
-  receptionist: 'Recepcionista',
-  professional: 'Profissional',
-};
-
 function defaultPermissions(role: Exclude<AccessRole, 'owner'>): Record<string, boolean> {
   return {
     manage_cash: false,
