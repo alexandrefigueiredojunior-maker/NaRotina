@@ -85,11 +85,14 @@ export const INITIAL_SETTINGS: CompanySettings = {
   },
   whatsapp: {
     enabled: true,
-    connectedNumber: '(11) 99412-3080',
+    connectedNumber: '',
     sendReminderBeforeMinutes: 120,
     sendConfirmationOnBooking: true,
-    templateReminder:
-      'Olá {cliente}, lembramos do seu horário na {barbearia} hoje às {horario} com {profissional}.',
+    templateReminder: 'Olá {{nome}}! Lembramos do seu horário na {{barbearia}} hoje às {{hora}}, com {{profissional}}.',
+    templateBookingConfirmation: 'Olá {{nome}}! Gostaríamos de confirmar seu agendamento na {{barbearia}} para {{data}}, às {{hora}}, referente a {{servico}} com {{profissional}}. Responda SIM para confirmar ou NÃO para cancelar.',
+    templateWaitlistAvailable: 'Olá {{nome}}! O horário que você aguardava na {{barbearia}} ficou disponível: {{data}} às {{hora}}. Acesse {{link_agendamento}} para solicitar o horário.',
+    templateBookingConfirmed: 'Olá {{nome}}! Seu agendamento na {{barbearia}} está confirmado para {{data}}, às {{hora}}, com {{profissional}}. Até lá!',
+    templateCancellation: 'Olá {{nome}}! Seu agendamento na {{barbearia}} para {{data}} às {{hora}} foi cancelado. Se precisar, fale conosco para escolher outro horário.',
   },
   preferences: {
     defaultScheduleView: 'day',
