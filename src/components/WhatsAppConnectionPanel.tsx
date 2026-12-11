@@ -149,7 +149,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          {!connected && configured ? (
+          {!connected ? (
             <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
               <QrCode className="h-3.5 w-3.5" /> {qrLoading ? 'Gerando...' : 'Conectar WhatsApp'}
@@ -174,9 +174,9 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         </div>
       ) : null}
 
-      {!configured ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          A instância ainda não foi cadastrada para esta barbearia. Entre em contato com o suporte do NaRotina.
+      {!configured && status === 'not_connected' ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+          Ao iniciar, o NaRotina criará automaticamente uma sessão exclusiva para esta barbearia.
         </div>
       ) : null}
 
