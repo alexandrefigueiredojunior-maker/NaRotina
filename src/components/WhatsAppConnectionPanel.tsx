@@ -112,8 +112,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          {!connected ? (
-            {!connected && configured ? (
+          {!connected && configured ? (
           <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
               <QrCode className="h-3.5 w-3.5" /> {qrLoading ? 'Gerando...' : 'Conectar WhatsApp'}
