@@ -3,7 +3,14 @@ import type { EventResult, WebhookContext } from "./router.ts";
 function normalizePhone(value: string) {
   let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith("55")) digits = `55${digits}`;
+  if (digits.startsWith("55")) digits = digits.slice(2);
+
+  // No Brasil, compara o celular com e sem o nono dígito após o DDD.
+  // A comparação continua exata após a canonicalização; não usa sufixos.
+  if (digits.length === 11 && digits[2] === "9") {
+    digits = `${digits.slice(0, 2)}${digits.slice(3)}`;
+  }
+
   return digits;
 }
 
@@ -46,7 +53,7 @@ async function processConfirmationReply(
   if (!["SIM", "NAO"].includes(answer)) return "not-a-confirmation";
 
   const normalizedIncoming = normalizePhone(fromPhone);
-  if (!/^55\d{10,11}$/.test(normalizedIncoming)) return "invalid-phone";
+  if (!/^\d{10}$/.test(normalizedIncoming)) return "invalid-phone";
 
   const { data: clients, error: clientsError } = await admin
     .from("clients")
