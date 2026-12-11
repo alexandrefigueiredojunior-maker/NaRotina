@@ -60,9 +60,8 @@ export function SettingsPage() {
   const insertWhatsAppVariable = (key: keyof typeof draft.whatsapp, variable: string) => {
     const textarea = messageTextareas.current[key];
     const currentValue = draft.whatsapp[key];
-    const hasFocus = textarea && document.activeElement === textarea;
-    const start = hasFocus ? textarea.selectionStart : currentValue.length;
-    const end = hasFocus ? textarea.selectionEnd : currentValue.length;
+    const start = textarea && document.activeElement === textarea ? textarea.selectionStart : currentValue.length;
+    const end = textarea && document.activeElement === textarea ? textarea.selectionEnd : currentValue.length;
     const nextValue = currentValue.slice(0, start) + variable + currentValue.slice(end);
     const nextCursor = start + variable.length;
 
