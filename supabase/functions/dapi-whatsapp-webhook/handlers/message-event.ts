@@ -1,7 +1,7 @@
 import type { EventResult, WebhookContext } from "./router.ts";
 
 function normalizePhone(value: string) {
-  let digits = value.replace(/\\D/g, "");
+  let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.startsWith("55")) digits = digits.slice(2);
   if (digits.length === 11 && digits[2] === "9") {
@@ -32,7 +32,7 @@ function extractText(data: Record<string, unknown>) {
 function normalizeAnswer(value: string) {
   return value
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .replace(/[^A-Z]/g, "")
     .trim();
@@ -46,7 +46,7 @@ async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
   }
 
   try {
-    const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+    const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
     const response = await fetch(`${baseUrl}/api/v1/messages/send/text`, {
       method: "POST",
       headers: {
@@ -54,7 +54,7 @@ async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ sessionId, to: to.replace(/\\D/g, ""), text }),
+      body: JSON.stringify({ sessionId, to: to.replace(/\D/g, ""), text }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) {
@@ -67,7 +67,7 @@ async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
 
 async function findClientIds(admin: any, companyId: string, fromPhone: string) {
   const normalizedIncoming = normalizePhone(fromPhone);
-  if (!/^\\d{10}$/.test(normalizedIncoming)) return [];
+  if (!/^\d{10}$/.test(normalizedIncoming)) return [];
 
   const { data: clients, error } = await admin
     .from("clients")
