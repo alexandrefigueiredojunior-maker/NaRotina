@@ -142,6 +142,14 @@ Deno.serve(async (req: Request) => {
       const connectStatus = String(connectData.status ?? connectPayload.status ?? "").trim().toLowerCase();
       if (connectStatus === "connected") {
         const phone = connectData.phoneNumber ?? connectPayload.phoneNumber ?? null;
+        const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
+          status: "connected",
+          ...(typeof phone === "string" ? { connected_phone: phone } : {}),
+          last_status_at: new Date().toISOString(),
+          last_connected_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }).eq("company_id", companyId);
+        if (updateError) throw updateError;
         return json({ configured: true, status: "connected", connectedPhone: typeof phone === "string" ? phone : null });
       }
       const qrResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/qr`, {
@@ -156,9 +164,17 @@ Deno.serve(async (req: Request) => {
       }
       const qrData = qrPayload?.data && typeof qrPayload.data === "object" ? qrPayload.data : {};
       const qrImage = qrData.qrCodeImage ?? qrPayload.qrCodeImage ?? null;
+      const qrStatus = String(qrData.status ?? qrPayload.status ?? connectStatus ?? "connecting").toLowerCase();
+      const persistStatus = ["connecting", "connected", "disconnected", "logged_out"].includes(qrStatus) ? qrStatus : "connecting";
+      const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
+        status: persistStatus,
+        last_status_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("company_id", companyId);
+      if (updateError) throw updateError;
       return json({
         configured: true,
-        status: String(qrData.status ?? qrPayload.status ?? connectStatus ?? "connecting").toLowerCase(),
+        status: persistStatus,
         qrCodeImage: typeof qrImage === "string" ? qrImage : null,
       });
     }
