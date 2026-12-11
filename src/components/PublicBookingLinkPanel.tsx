@@ -1,0 +1,12 @@
+import { useEffect, useState } from 'react';
+import { Check, Copy, ExternalLink, Link2, LoaderCircle } from 'lucide-react';
+import { supabase } from '../services/supabaseClient';
+export function PublicBookingLinkPanel({companyId}:{companyId:string}) {
+ const [slug,setSlug]=useState('');const [loading,setLoading]=useState(true);const [copied,setCopied]=useState(false);const [error,setError]=useState('');
+ useEffect(()=>{let active=true;(async()=>{if(!supabase){setError('Supabase não está configurado.');setLoading(false);return;}const {data,error:e}=await supabase.from('companies').select('slug').eq('id',companyId).single();if(!active)return;if(e)setError('Não foi possível carregar o link público.');else setSlug(data.slug);setLoading(false)})();return()=>{active=false}},[companyId]);
+ const url=slug?window.location.origin+'/agendar/'+slug:'';
+ async function copy(){try{await navigator.clipboard.writeText(url);setCopied(true);window.setTimeout(()=>setCopied(false),1800)}catch{setError('Não foi possível copiar automaticamente. Selecione o endereço para copiar.')}}
+ return <section className="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6"><div className="flex items-start gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-800"><Link2 className="h-5 w-5"/></div><div><h2 className="font-semibold">Link de agendamento online</h2><p className="mt-1 text-sm text-zinc-500">Compartilhe este endereço com seus clientes.</p></div></div>
+ {loading?<p className="mt-4 flex items-center gap-2 text-sm text-zinc-500"><LoaderCircle className="h-4 w-4 animate-spin"/>Gerando link...</p>:error?<p role="alert" className="mt-4 text-sm text-red-600">{error}</p>:<div className="mt-4 flex flex-col gap-2 sm:flex-row"><input readOnly value={url} onFocus={e=>e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border bg-zinc-50 px-3 py-2.5 text-sm" aria-label="Link público"/><button onClick={copy} className="inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white">{copied?<Check className="h-4 w-4"/>:<Copy className="h-4 w-4"/>}{copied?'Copiado':'Copiar link'}</button><a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm"><ExternalLink className="h-4 w-4"/>Abrir</a></div>}
+ <p className="mt-3 text-xs text-zinc-400">Endereço exclusivo desta barbearia. O cliente não precisa fazer login.</p></section>;
+}
