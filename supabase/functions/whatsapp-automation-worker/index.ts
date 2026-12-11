@@ -52,8 +52,16 @@ Deno.serve(async (req: Request) => {
 
   const expectedToken = Deno.env.get("DAPI_WEBHOOK_TOKEN") ?? "";
   const suppliedToken = req.headers.get("x-worker-token") ?? "";
-  if (expectedToken.length < 32 || suppliedToken !== expectedToken) {
-    return json({ error: "Unauthorized" }, 401);
+  if (expectedToken.length < 32) {
+    return json({ error: "Worker secret is not configured", expectedLength: expectedToken.length, headerPresent: Boolean(suppliedToken) }, 503);
+  }
+  if (!suppliedToken || suppliedToken !== expectedToken) {
+    return json({
+      error: "Unauthorized",
+      reason: suppliedToken ? "token_mismatch" : "token_header_missing",
+      expectedLength: expectedToken.length,
+      suppliedLength: suppliedToken.length,
+    }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
