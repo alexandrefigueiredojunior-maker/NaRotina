@@ -484,7 +484,7 @@ export function SettingsPage() {
                 <div className="rounded-lg bg-zinc-50 p-3">
                   <p className="text-[11px] font-semibold text-zinc-700">Variáveis disponíveis</p>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-600">
-                    {{'{{nome}}'}}, {{'{{barbearia}}'}}, {{'{{servico}}'}}, {{'{{profissional}}'}}, {{'{{data}}'}}, {{'{{hora}}'}}, {{'{{link_agendamento}}'}}
+                    {'{{nome}}'}, {'{{barbearia}}'}, {'{{servico}}'}, {'{{profissional}}'}, {'{{data}}'}, {'{{hora}}'}, {'{{link_agendamento}}'}
                   </p>
                 </div>
                 {([
