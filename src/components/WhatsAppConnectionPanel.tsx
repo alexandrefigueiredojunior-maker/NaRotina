@@ -20,7 +20,8 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [qrCodeImage, setQrCodeImage] = useState('');
   const [loading, setLoading] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
-  const [webhookLoading, setWebhookLoading] = useState(false);\n  const [disconnectLoading, setDisconnectLoading] = useState(false);
+  const [webhookLoading, setWebhookLoading] = useState(false);
+  const [disconnectLoading, setDisconnectLoading] = useState(false);
   const [sendLoading, setSendLoading] = useState(false);
   const [to, setTo] = useState('');
   const [message, setMessage] = useState('Olá! Esta é uma mensagem de teste do NaRotina.');
@@ -54,7 +55,8 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setPhone(data.connectedPhone || '');
       if (data.status === 'connected') setQrCodeImage('');
     } catch (err) {
-      setStatus('error');\n      setError(err instanceof Error ? err.message : 'Não foi possível consultar o WhatsApp.');
+      setStatus('error');
+      setError(err instanceof Error ? err.message : 'Não foi possível consultar o WhatsApp.');
     } finally {
       setLoading(false);
     }
@@ -95,7 +97,8 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setDisconnectLoading(false);
     }
   };
-\n  const configureWebhook = async () => {
+
+  const configureWebhook = async () => {
     setWebhookLoading(true);
     setError('');
     setFeedback('');
