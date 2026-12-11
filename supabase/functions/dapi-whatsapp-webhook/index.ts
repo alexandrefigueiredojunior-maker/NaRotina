@@ -18,7 +18,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const userAgent = req.headers.get("user-agent") ?? "";
-  if (!userAgent.includes("Deliverify-Webhook")) {
+  if (!userAgent.includes("Deliverify-WhatsApp-API")) {
     return json({ error: "Invalid webhook sender" }, 401);
   }
 

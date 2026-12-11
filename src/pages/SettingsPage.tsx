@@ -491,6 +491,17 @@ export function SettingsPage() {
                   />
                   <span>Ativar mensagens automáticas pelo WhatsApp</span>
                 </label>
+                <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.whatsapp.sendConfirmationOnBooking}
+                    onChange={(e) => setDraft((prev) => ({
+                      ...prev, whatsapp: { ...prev.whatsapp, sendConfirmationOnBooking: e.target.checked },
+                    }))}
+                    className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                  />
+                  <span>Solicitar confirmação do agendamento pelo WhatsApp</span>
+                </label>
                 <div className="max-w-sm">
                   <label className="block text-xs font-medium text-zinc-700 mb-1.5">Enviar lembrete antes do horário</label>
                   <select
