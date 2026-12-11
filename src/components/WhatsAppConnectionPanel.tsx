@@ -185,9 +185,6 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
 
       {feedback ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{feedback}</p> : null}
       {error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
-      <p className="text-[11px] leading-relaxed text-zinc-500">
-        O NaRotina utiliza a instância cadastrada manualmente no Supabase. A chave da D-API e o token do webhook permanecem protegidos no backend.
-      </p>
     </div>
   );
 }
