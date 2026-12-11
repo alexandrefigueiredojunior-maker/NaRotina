@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const companyId = String(body.companyId ?? "");
     const action = String(body.action ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "send", "configure_webhook"].includes(action)) {
+    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "connect", "send", "configure_webhook"].includes(action)) {
       return json({ error: "Solicitação inválida." }, 400);
     }
 
@@ -126,6 +126,43 @@ Deno.serve(async (req: Request) => {
       return json({ configured: true, webhook: payload });
     }
 
+    if (action === "connect") {
+      // A D-API usa GET /connect para abrir ou reabrir a sessão; a chamada é idempotente.
+      const connectResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/connect`, {
+        method: "GET",
+        headers: { Authorization: dapiKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(20000),
+      });
+      const connectPayload = await readProviderPayload(connectResponse);
+      if (!connectResponse.ok) {
+        console.error("[dapi-whatsapp] connect failed", { status: connectResponse.status, companyId });
+        return json({ error: "A D-API não conseguiu iniciar a conexão.", providerStatus: connectResponse.status }, 502);
+      }
+      const connectData = connectPayload?.data && typeof connectPayload.data === "object" ? connectPayload.data : {};
+      const connectStatus = String(connectData.status ?? connectPayload.status ?? "").trim().toLowerCase();
+      if (connectStatus === "connected") {
+        const phone = connectData.phoneNumber ?? connectPayload.phoneNumber ?? null;
+        return json({ configured: true, status: "connected", connectedPhone: typeof phone === "string" ? phone : null });
+      }
+      const qrResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/qr`, {
+        method: "GET",
+        headers: { Authorization: dapiKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(12000),
+      });
+      const qrPayload = await readProviderPayload(qrResponse);
+      if (!qrResponse.ok) {
+        console.error("[dapi-whatsapp] QR after connect failed", { status: qrResponse.status, companyId });
+        return json({ error: "A conexão foi iniciada, mas a D-API ainda não disponibilizou o QR Code.", providerStatus: qrResponse.status }, 502);
+      }
+      const qrData = qrPayload?.data && typeof qrPayload.data === "object" ? qrPayload.data : {};
+      const qrImage = qrData.qrCodeImage ?? qrPayload.qrCodeImage ?? null;
+      return json({
+        configured: true,
+        status: String(qrData.status ?? qrPayload.status ?? connectStatus ?? "connecting").toLowerCase(),
+        qrCodeImage: typeof qrImage === "string" ? qrImage : null,
+      });
+    }
+
     const endpoint = action === "qr"
       ? `${baseUrl}/api/v1/sessions/${sessionId}/qr`
       : `${baseUrl}/api/v1/sessions/${sessionId}`;
@@ -141,25 +178,22 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "qr") {
-      const qrImage = typeof payload.qrCodeImage === "string" ? payload.qrCodeImage : null;
-      if (!qrImage) return json({ error: "A D-API ainda não disponibilizou o QR Code. Atualize em alguns segundos." }, 409);
-      return json({ qrCodeImage: qrImage, status: String(payload.status ?? "connecting") });
+      const qrData = payload?.data && typeof payload.data === "object" ? payload.data : {};
+      const qrImage = qrData.qrCodeImage ?? payload.qrCodeImage;
+      if (typeof qrImage !== "string") return json({ error: "A D-API ainda não disponibilizou o QR Code. Atualize em alguns segundos." }, 409);
+      return json({ qrCodeImage: qrImage, status: String(qrData.status ?? payload.status ?? "connecting").toLowerCase() });
     }
 
-    // A D-API pode devolver os campos na raiz ou dentro de "data".
-    const providerData = payload?.data && typeof payload.data === "object"
-      ? payload.data
-      : {};
-    const rawStatus = providerData.status ?? payload.status ?? providerData.connectionStatus ?? payload.connectionStatus;
+    const providerData = payload?.data && typeof payload.data === "object" ? payload.data : {};
+    const sessionData = providerData.session && typeof providerData.session === "object" ? providerData.session : {};
+    const rawStatus = sessionData.status ?? providerData.status ?? payload.status ?? providerData.connectionStatus ?? payload.connectionStatus;
     const providerStatus = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
-    const rawPhone = providerData.phone ?? payload.phone ?? providerData.connectedPhone ?? payload.connectedPhone;
+    const rawPhone = sessionData.phoneNumber ?? providerData.phoneNumber ?? payload.phoneNumber ??
+      sessionData.phone ?? providerData.phone ?? payload.phone ?? providerData.connectedPhone ?? payload.connectedPhone;
     const connectedPhone = typeof rawPhone === "string" ? rawPhone : null;
-
     const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out", "error"];
     const normalizedStatus = validStatuses.includes(providerStatus) ? providerStatus : null;
 
-    // Não transforma respostas incompletas/novos estados do provedor em "error".
-    // Nesse caso, preserva o último status conhecido no banco.
     if (normalizedStatus) {
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
         status: normalizedStatus,
@@ -171,10 +205,11 @@ Deno.serve(async (req: Request) => {
       if (updateError) throw updateError;
     }
 
+    // Não reutiliza um status antigo do banco se a D-API não reconhecer o retorno.
     return json({
       configured: true,
-      status: normalizedStatus ?? integration.status ?? "not_connected",
-      connectedPhone: connectedPhone ?? null,
+      status: normalizedStatus ?? "error",
+      connectedPhone,
       providerStatus: providerStatus || null,
       statusRecognized: normalizedStatus !== null,
     });
