@@ -21,10 +21,11 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [loading, setLoading] = useState(true);
   const [qrLoading, setQrLoading] = useState(false);
   const [disconnectLoading, setDisconnectLoading] = useState(false);
+  const [webhookLoading, setWebhookLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect', extra: Record<string, string> = {}) => {
+  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'configure_webhook', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
     const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
       body: { action, companyId, ...extra },
@@ -77,6 +78,21 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
     }
   };
 
+
+  const refreshWebhook = async () => {
+    setWebhookLoading(true);
+    setError('');
+    setFeedback('');
+    try {
+      const data = await call('configure_webhook');
+      if (!data.configured) throw new Error('A D-API não confirmou a atualização do webhook.');
+      setFeedback('Webhook atualizado. As respostas dos clientes serão recebidas pelo sistema.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o webhook.');
+    } finally {
+      setWebhookLoading(false);
+    }
+  };
 
   const disconnectWhatsApp = async () => {
     setDisconnectLoading(true);
@@ -137,10 +153,16 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
           {connected ? (
-            <button type="button" onClick={() => void disconnectWhatsApp()} disabled={disconnectLoading}
-              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
-              <WifiOff className="h-3.5 w-3.5" /> {disconnectLoading ? 'Desconectando...' : 'Desconectar'}
-            </button>
+            <>
+              <button type="button" onClick={() => void refreshWebhook()} disabled={webhookLoading}
+                className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
+                <RefreshCw className={`h-3.5 w-3.5 ${webhookLoading ? 'animate-spin' : ''}`} /> {webhookLoading ? 'Atualizando...' : 'Atualizar webhook'}
+              </button>
+              <button type="button" onClick={() => void disconnectWhatsApp()} disabled={disconnectLoading}
+                className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+                <WifiOff className="h-3.5 w-3.5" /> {disconnectLoading ? 'Desconectando...' : 'Desconectar'}
+              </button>
+            </>
           ) : null}
           {configured && !connected ? (
             <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
