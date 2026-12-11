@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock3, MapPin, Phone, Scissors, LoaderCircle, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, Phone, Scissors, LoaderCircle, CheckCircle2, MessageCircle } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 type Service = { id:string; name:string; description:string; price:number; duration_minutes:number };
@@ -105,7 +105,25 @@ export function PublicBookingPage({slug}:{slug:string}) {
 
  if(success){
   const when=new Date(success.starts_at);
-  return <main className="min-h-screen flex items-center justify-center bg-[#f7f6f3] px-5 py-10"><section className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-8 w-8"/></div><h1 className="mt-5 text-2xl font-semibold">Agendamento realizado!</h1><p className="mt-2 text-sm text-zinc-500">Seu horário foi reservado na {data.company.name}.</p><div className="mt-6 rounded-xl bg-zinc-50 p-4 text-left"><p className="font-semibold">{success.service_name}</p><p className="mt-2 text-sm text-zinc-600">{when.toLocaleDateString('pt-BR',{dateStyle:'full'})}</p><p className="mt-1 text-sm text-zinc-600">{when.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {selectedProfessional?.name}</p></div><p className="mt-5 text-xs text-zinc-400">Guarde essas informações. Em caso de dúvidas, entre em contato diretamente com a barbearia.</p><button onClick={()=>window.location.reload()} className="mt-6 w-full rounded-lg bg-zinc-900 px-4 py-3 text-sm font-medium text-white">Voltar à página</button></section></main>;
+  return <main className="min-h-screen flex items-center justify-center bg-[#f7f6f3] px-5 py-10">
+   <section className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
+    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-8 w-8"/></div>
+    <h1 className="mt-5 text-2xl font-semibold">Agendamento realizado!</h1>
+    <p className="mt-2 text-sm text-zinc-500">Seu horário foi reservado na {data.company.name}.</p>
+    <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-left">
+     <p className="font-semibold">{success.service_name}</p>
+     <p className="mt-2 text-sm text-zinc-600">{when.toLocaleDateString('pt-BR',{dateStyle:'full'})}</p>
+     <p className="mt-1 text-sm text-zinc-600">{when.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {selectedProfessional?.name}</p>
+    </div>
+    <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-left">
+     <div className="flex items-center gap-2 text-emerald-800"><MessageCircle className="h-5 w-5"/><p className="font-semibold">Confirme pelo WhatsApp</p></div>
+     <p className="mt-2 text-sm leading-relaxed text-emerald-900">Enviaremos uma mensagem para o WhatsApp informado. Para confirmar seu horário, responda <strong>SIM</strong>. Se precisar cancelar, responda <strong>NÃO</strong>.</p>
+     <p className="mt-2 text-xs text-emerald-800">Fique atento às mensagens para não perder sua confirmação.</p>
+    </div>
+    <p className="mt-5 text-xs text-zinc-400">Guarde os dados do agendamento. Em caso de dúvidas, entre em contato diretamente com a barbearia.</p>
+    <button onClick={()=>window.location.reload()} className="mt-6 w-full rounded-lg bg-zinc-900 px-4 py-3 text-sm font-medium text-white">Voltar à página</button>
+   </section>
+  </main>;
  }
 
  return <main className="min-h-screen bg-[#f7f6f3] text-zinc-900">
