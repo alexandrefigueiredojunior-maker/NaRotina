@@ -125,7 +125,7 @@ Deno.serve(async (req: Request) => {
 
     const webhookToken = Deno.env.get("DAPI_WEBHOOK_TOKEN") ?? "";
     const webhookUrl = webhookToken.length >= 32
-      ? `${supabaseUrl.replace(/\\/$/, "")}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`
+      ? `${supabaseUrl.endsWith("/") ? supabaseUrl.slice(0, -1) : supabaseUrl}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`
       : "";
 
     if (action === "configure_webhook") {
