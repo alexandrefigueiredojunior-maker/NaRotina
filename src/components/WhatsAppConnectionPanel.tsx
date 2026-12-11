@@ -14,11 +14,11 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 };
 
 export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
-  const [status, setStatus] = useState<ConnectionStatus>('not_connected');
-  const [configured, setConfigured] = useState(false);
+  const [status, setStatus] = useState<ConnectionStatus>('error');
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const [phone, setPhone] = useState('');
   const [qrCodeImage, setQrCodeImage] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [qrLoading, setQrLoading] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
   const [disconnectLoading, setDisconnectLoading] = useState(false);
@@ -159,7 +159,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
           </div>
           <div>
             <p className="text-sm font-semibold text-zinc-900">Conexão da barbearia</p>
-            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{STATUS_LABELS[status]}</p>
+            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{loading ? 'Consultando status na D-API...' : STATUS_LABELS[status]}</p>
             {phone ? <p className="mt-0.5 text-xs text-zinc-600">{phone}</p> : null}
           </div>
         </div>
@@ -199,7 +199,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         </div>
       ) : null}
 
-      {!configured ? (
+      {configured === false ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900">
           Nenhuma instância foi cadastrada para esta barbearia. Crie a instância no painel da D-API e informe o ID no campo
           <code className="mx-1 rounded bg-amber-100 px-1 py-0.5">instance_name</code>

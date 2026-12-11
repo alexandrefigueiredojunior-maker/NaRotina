@@ -19,6 +19,39 @@ async function readProviderPayload(response: Response) {
   catch { return { raw }; }
 }
 
+function extractSessionDetails(payload: any) {
+  const objects: any[] = [];
+  const seen = new Set<any>();
+  const visit = (value: any, depth = 0) => {
+    if (!value || typeof value !== "object" || seen.has(value) || depth > 6) return;
+    seen.add(value);
+    objects.push(value);
+    for (const key of ["data", "session", "payload", "connection", "instance", "result"]) visit(value[key], depth + 1);
+  };
+  visit(payload);
+  const aliases: Record<string, string> = {
+    ready: "connected", open: "connected", online: "connected", authenticated: "connected",
+    scan_qr: "connecting", qr: "connecting", qr_pending: "connecting", waiting_for_qr: "connecting", initializing: "connecting", pending: "connecting",
+    closed: "disconnected", offline: "disconnected", logout: "logged_out", loggedout: "logged_out",
+  };
+  let rawStatus: unknown = null;
+  for (const object of [...objects].reverse()) {
+    const candidate = object.status ?? object.connectionStatus ?? object.connection_state ?? object.connectionState ?? object.sessionStatus ?? object.state;
+    if (typeof candidate === "string" && candidate.trim()) { rawStatus = candidate; break; }
+  }
+  let status = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+  status = aliases[status] ?? status;
+  if (!status) {
+    for (const object of [...objects].reverse()) if (typeof object.connected === "boolean") { status = object.connected ? "connected" : "disconnected"; break; }
+  }
+  let phone: string | null = null;
+  for (const object of [...objects].reverse()) {
+    const candidate = object.phoneNumber ?? object.connectedPhone ?? object.phone ?? object.wid ?? object.me?.id;
+    if (typeof candidate === "string" && candidate.trim()) { phone = candidate; break; }
+  }
+  return { status, phone };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
@@ -187,13 +220,8 @@ Deno.serve(async (req: Request) => {
         }, 502);
       }
 
-      const getSessionStatus = (payload: any) => {
-        const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
-        const session = data?.session && typeof data.session === "object" ? data.session : data;
-        return String(session?.status ?? session?.connectionStatus ?? data?.status ?? "").trim().toLowerCase();
-      };
-
-      let providerStatus = getSessionStatus(sessionPayload);
+      const sessionDetails = extractSessionDetails(sessionPayload);
+      let providerStatus = sessionDetails.status;
       if (providerStatus === "disconnected") {
         const reconnectResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/connect`, {
           method: "GET",
@@ -205,7 +233,7 @@ Deno.serve(async (req: Request) => {
           console.error("[dapi-whatsapp] reconnect failed", { status: reconnectResponse.status, companyId });
           return json({ error: "A D-API não conseguiu reabrir a sessão.", providerStatus: reconnectResponse.status }, 502);
         }
-        providerStatus = getSessionStatus(reconnectPayload) || "connecting";
+        providerStatus = extractSessionDetails(reconnectPayload).status || "connecting";
       }
 
       // Garante que todos os eventos sejam enviados ao mesmo webhook central.
@@ -232,8 +260,7 @@ Deno.serve(async (req: Request) => {
       }
 
       if (providerStatus === "connected") {
-        const data = sessionPayload?.data && typeof sessionPayload.data === "object" ? sessionPayload.data : sessionPayload;
-        const phone = data?.phoneNumber ?? data?.phone ?? data?.connectedPhone ?? null;
+        const phone = sessionDetails.phone;
         const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
           status: "connected",
           ...(typeof phone === "string" ? { connected_phone: phone } : {}),
@@ -258,7 +285,7 @@ Deno.serve(async (req: Request) => {
 
       const qrData = qrPayload?.data && typeof qrPayload.data === "object" ? qrPayload.data : qrPayload;
       const qrImage = qrData?.qrCodeImage ?? null;
-      const currentStatus = getSessionStatus(qrPayload) || providerStatus || "connecting";
+      const currentStatus = extractSessionDetails(qrPayload).status || providerStatus || "connecting";
       const persistStatus = currentStatus === "connected" ? "connected" : "connecting";
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
         status: persistStatus,
@@ -281,12 +308,16 @@ Deno.serve(async (req: Request) => {
       : `${baseUrl}/api/v1/sessions/${sessionId}`;
     const dapiResponse = await fetch(endpoint, {
       method: "GET",
-      headers: { Authorization: dapiKey, Accept: "application/json" },
+      headers: { Authorization: dapiKey, Accept: "application/json", "Cache-Control": "no-cache" },
+      cache: "no-store",
       signal: AbortSignal.timeout(12000),
     });
     const payload = await readProviderPayload(dapiResponse);
     if (!dapiResponse.ok) {
-      console.error("[dapi-whatsapp] provider error", { status: dapiResponse.status, companyId });
+      console.error("[dapi-whatsapp] provider error", { status: dapiResponse.status, companyId, action });
+      if (action === "status" && dapiResponse.status === 404) {
+        return json({ error: "O ID cadastrado no Supabase não foi encontrado na D-API. Confira o instance_name desta barbearia.", code: "WHATSAPP_INSTANCE_NOT_FOUND", providerStatus: 404 }, 409);
+      }
       return json({ error: "A D-API não conseguiu atender à solicitação.", providerStatus: dapiResponse.status }, 502);
     }
 
@@ -297,29 +328,22 @@ Deno.serve(async (req: Request) => {
       return json({ qrCodeImage: qrImage, status: String(qrData.status ?? payload.status ?? "connecting").toLowerCase() });
     }
 
-    const providerData = payload?.data && typeof payload.data === "object" ? payload.data : {};
-    const sessionData = providerData.session && typeof providerData.session === "object" ? providerData.session : {};
-    const connectionData = providerData.connection && typeof providerData.connection === "object" ? providerData.connection : {};
-    const rawStatus = sessionData.status ?? sessionData.connectionStatus ??
-      connectionData.status ?? providerData.status ?? providerData.connectionStatus ??
-      payload.status ?? payload.connectionStatus ?? providerData.state ?? sessionData.state;
-    const rawStatusText = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
-    const statusAliases: Record<string, string> = {
-      ready: "connected", open: "connected", online: "connected",
-      scan_qr: "connecting", qr: "connecting", initializing: "connecting",
-      closed: "disconnected", offline: "disconnected",
-      logout: "logged_out", loggedout: "logged_out",
-    };
-    const providerStatus = statusAliases[rawStatusText] ?? rawStatusText;
-    const rawConnected = sessionData.connected ?? connectionData.connected ?? providerData.connected ?? payload.connected;
-    const connectedFallback = typeof rawConnected === "boolean" ? (rawConnected ? "connected" : "disconnected") : "";
-    const effectiveStatus = providerStatus || connectedFallback;
-    const rawPhone = sessionData.phoneNumber ?? providerData.phoneNumber ?? payload.phoneNumber ??
-      sessionData.phone ?? providerData.phone ?? payload.phone ?? providerData.connectedPhone ?? payload.connectedPhone;
-    const connectedPhone = typeof rawPhone === "string" ? rawPhone : null;
-    const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out", "error"];
+    // Consulta sempre o estado atual diretamente na D-API; o banco é apenas espelho.
+    const sessionDetails = extractSessionDetails(payload);
+    const effectiveStatus = sessionDetails.status;
+    const connectedPhone = sessionDetails.phone;
+    const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out"];
     const normalizedStatus = validStatuses.includes(effectiveStatus) ? effectiveStatus : null;
-
+    if (!normalizedStatus) {
+      console.error("[dapi-whatsapp] unrecognized session status", {
+        companyId,
+        responseKeys: payload && typeof payload === "object" ? Object.keys(payload) : [],
+      });
+      return json({
+        error: "A D-API respondeu, mas não foi possível identificar o status atual da sessão.",
+        statusRecognized: false,
+      }, 502);
+    }
     if (normalizedStatus) {
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
         status: normalizedStatus,
