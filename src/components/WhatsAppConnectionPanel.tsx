@@ -15,7 +15,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 
 export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [status, setStatus] = useState<ConnectionStatus>('error');
-  const [configured, setConfigured] = useState(false);
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const [phone, setPhone] = useState('');
   const [qrCodeImage, setQrCodeImage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -199,7 +199,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         </div>
       ) : null}
 
-      {!configured ? (
+      {configured === false ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900">
           Nenhuma instância foi cadastrada para esta barbearia. Crie a instância no painel da D-API e informe o ID no campo
           <code className="mx-1 rounded bg-amber-100 px-1 py-0.5">instance_name</code>
