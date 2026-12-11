@@ -13,6 +13,12 @@ function json(body: unknown, status = 200) {
   });
 }
 
+async function readProviderPayload(response: Response) {
+  const raw = await response.text();
+  try { return raw ? JSON.parse(raw) : {}; }
+  catch { return { raw }; }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
@@ -43,7 +49,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const companyId = String(body.companyId ?? "");
     const action = String(body.action ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr"].includes(action)) {
+    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "send", "configure_webhook"].includes(action)) {
       return json({ error: "Solicitação inválida." }, 400);
     }
 
@@ -59,7 +65,7 @@ Deno.serve(async (req: Request) => {
     if (!allowed) return json({ error: "Você não tem permissão para gerenciar a conexão do WhatsApp." }, 403);
 
     const { data: integration, error: integrationError } = await admin.from("company_whatsapp_integrations")
-      .select("instance_name")
+      .select("instance_name,status")
       .eq("company_id", companyId)
       .maybeSingle();
     if (integrationError) throw integrationError;
@@ -69,17 +75,66 @@ Deno.serve(async (req: Request) => {
     }
 
     const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
+    const sessionId = encodeURIComponent(integration.instance_name);
+
+    if (action === "send") {
+      const to = String(body.to ?? "").replace(/\D/g, "");
+      const message = String(body.message ?? "").trim();
+      if (!/^\d{10,15}$/.test(to)) return json({ error: "Informe um WhatsApp válido com DDI e DDD." }, 400);
+      if (!message || message.length > 4000) return json({ error: "A mensagem deve ter entre 1 e 4.000 caracteres." }, 400);
+      if (integration.status !== "connected") return json({ error: "Conecte o WhatsApp da barbearia antes de enviar mensagens." }, 409);
+
+      const response = await fetch(`${baseUrl}/api/v1/messages/send/text`, {
+        method: "POST",
+        headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ sessionId: integration.instance_name, to, text: message }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await readProviderPayload(response);
+      if (!response.ok) {
+        console.error("[dapi-whatsapp] send failed", { status: response.status, companyId });
+        return json({ error: "A D-API recusou o envio da mensagem.", providerStatus: response.status }, 502);
+      }
+      return json({ sent: true, provider: payload });
+    }
+
+    if (action === "configure_webhook") {
+      const webhookToken = Deno.env.get("DAPI_WEBHOOK_TOKEN") ?? "";
+      if (webhookToken.length < 32) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
+      const webhookUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`;
+      const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/webhook-config`, {
+        method: "POST",
+        headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          enabled: true,
+          type: "per_event",
+          events: {
+            "messages.received": { enabled: true, webhookUrl },
+            "messages.sent": { enabled: true, webhookUrl },
+            "message.delivered": { enabled: true, webhookUrl },
+            "message.read": { enabled: true, webhookUrl },
+            "connection.status": { enabled: true, webhookUrl },
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await readProviderPayload(response);
+      if (!response.ok) {
+        console.error("[dapi-whatsapp] webhook configuration failed", { status: response.status, companyId });
+        return json({ error: "Não foi possível configurar o webhook na D-API.", providerStatus: response.status }, 502);
+      }
+      return json({ configured: true, webhook: payload });
+    }
+
     const endpoint = action === "qr"
-      ? `${baseUrl}/api/v1/sessions/${encodeURIComponent(integration.instance_name)}/qr`
-      : `${baseUrl}/api/v1/sessions/${encodeURIComponent(integration.instance_name)}`;
+      ? `${baseUrl}/api/v1/sessions/${sessionId}/qr`
+      : `${baseUrl}/api/v1/sessions/${sessionId}`;
     const dapiResponse = await fetch(endpoint, {
       method: "GET",
       headers: { Authorization: dapiKey, Accept: "application/json" },
       signal: AbortSignal.timeout(12000),
     });
-    const raw = await dapiResponse.text();
-    let payload: Record<string, unknown> = {};
-    try { payload = raw ? JSON.parse(raw) : {}; } catch { payload = { raw }; }
+    const payload = await readProviderPayload(dapiResponse);
     if (!dapiResponse.ok) {
       console.error("[dapi-whatsapp] provider error", { status: dapiResponse.status, companyId });
       return json({ error: "A D-API não conseguiu atender à solicitação.", providerStatus: dapiResponse.status }, 502);
@@ -107,6 +162,6 @@ Deno.serve(async (req: Request) => {
     return json({ configured: true, status: normalizedStatus, connectedPhone });
   } catch (error) {
     console.error("[dapi-whatsapp] unexpected error", error instanceof Error ? error.message : String(error));
-    return json({ error: "Não foi possível consultar a conexão do WhatsApp." }, 500);
+    return json({ error: "Não foi possível concluir a operação do WhatsApp." }, 500);
   }
 });
