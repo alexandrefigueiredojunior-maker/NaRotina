@@ -439,9 +439,6 @@ export function SettingsPage() {
             <div className="space-y-6">
               <div className="border-b border-zinc-200 pb-4">
                 <h2 className="text-base font-semibold text-zinc-900">WhatsApp da barbearia</h2>
-                <p className="text-xs text-zinc-500">
-                  Conecte o número próprio da empresa pela D-API e personalize as mensagens automáticas.
-                </p>
               </div>
 
               <WhatsAppConnectionPanel companyId={currentUser.companyId} />
