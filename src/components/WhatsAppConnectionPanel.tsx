@@ -15,6 +15,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 
 export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [status, setStatus] = useState<ConnectionStatus>('not_connected');
+  const [configured, setConfigured] = useState(false);
   const [phone, setPhone] = useState('');
   const [qrCodeImage, setQrCodeImage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -43,6 +44,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
     setError('');
     try {
       const data = await call('status');
+      setConfigured(data.configured !== false);
       setStatus(data.status as ConnectionStatus);
       setPhone(data.connectedPhone || '');
       if (data.status === 'connected') setQrCodeImage('');
@@ -58,6 +60,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
     setError('');
     try {
       const data = await call('qr');
+      if (!data.configured && !data.qrCodeImage) throw new Error('A instância desta empresa ainda não foi cadastrada pelo suporte.');
       setQrCodeImage(data.qrCodeImage || '');
       setStatus('connecting');
     } catch (err) {
@@ -110,7 +113,8 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
           {!connected ? (
-            <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
+            {!connected && configured ? (
+          <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
               <QrCode className="h-3.5 w-3.5" /> {qrLoading ? 'Gerando...' : 'Conectar WhatsApp'}
             </button>
@@ -123,6 +127,12 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
           <img src={qrCodeImage} alt="QR Code para conectar o WhatsApp" className="h-56 w-56 object-contain" />
           <p className="text-xs font-medium text-zinc-700">Abra o WhatsApp no celular e escaneie o QR Code.</p>
           <p className="text-[11px] text-zinc-500">O código é atualizado automaticamente enquanto a conexão estiver aguardando leitura.</p>
+        </div>
+      ) : null}
+
+      {!configured ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          A instância ainda não foi cadastrada para esta barbearia. Entre em contato com o suporte do NaRotina.
         </div>
       ) : null}
 
