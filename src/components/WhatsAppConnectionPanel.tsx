@@ -27,7 +27,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const call = useCallback(async (action: 'status' | 'qr' | 'send' | 'configure_webhook', extra: Record<string, string> = {}) => {
+  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'send' | 'configure_webhook', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
     const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
       body: { action, companyId, ...extra },
@@ -64,10 +64,14 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
     setQrLoading(true);
     setError('');
     try {
-      const data = await call('qr');
-      if (!data.configured && !data.qrCodeImage) throw new Error('A instância desta empresa ainda não foi cadastrada pelo suporte.');
+      const data = await call('connect');
+      if (!data.configured) throw new Error('A instância desta empresa ainda não foi cadastrada pelo suporte.');
+      const nextStatus = (data.status || 'connecting') as ConnectionStatus;
+      setStatus(nextStatus);
+      setPhone(data.connectedPhone || '');
       setQrCodeImage(data.qrCodeImage || '');
-      setStatus('connecting');
+      if (nextStatus === 'connected') setFeedback('WhatsApp já está conectado.');
+      else if (!data.qrCodeImage) throw new Error('A conexão foi iniciada, mas o QR Code ainda não está disponível. Tente atualizar em alguns segundos.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível gerar o QR Code.');
     } finally {
