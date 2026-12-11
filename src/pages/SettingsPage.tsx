@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { narotinaService } from '../services/narotinaService';
+import { WhatsAppConnectionPanel } from '../components/WhatsAppConnectionPanel';
 
 type SettingsTab =
   | 'company'
@@ -33,7 +34,7 @@ const TABS: {
 ];
 
 export function SettingsPage() {
-  const { settings, updateSettings, setActiveSection, permissions } = useApp();
+  const { settings, updateSettings, setActiveSection, permissions, currentUser } = useApp();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('company');
   const [draft, setDraft] = useState(settings);
@@ -432,60 +433,39 @@ export function SettingsPage() {
           ) : null}
 
           {activeTab === 'whatsapp' ? (
-            <div className="space-y-5">
+            <div className="space-y-6">
               <div className="border-b border-zinc-200 pb-4">
-                <h2 className="text-base font-semibold text-zinc-900">Integração com WhatsApp</h2>
+                <h2 className="text-base font-semibold text-zinc-900">WhatsApp da barbearia</h2>
                 <p className="text-xs text-zinc-500">
-                  Configuração de confirmações e lembretes automáticos para clientes.
+                  Conecte o número próprio da empresa pela D-API e personalize as mensagens automáticas.
                 </p>
               </div>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.whatsapp.enabled}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      whatsapp: { ...prev.whatsapp, enabled: e.target.checked },
-                    }))
-                  }
-                  className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
-                />
-                <span>Ativar envio de lembretes por WhatsApp</span>
-              </label>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <WhatsAppConnectionPanel companyId={currentUser.companyId} />
+
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                    Número remetente conectado
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.whatsapp.connectedNumber}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        whatsapp: { ...prev.whatsapp, connectedNumber: e.target.value },
-                      }))
-                    }
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums"
-                  />
+                  <h3 className="text-sm font-semibold text-zinc-900">Automação de mensagens</h3>
+                  <p className="text-xs text-zinc-500">Ative ou desative o envio automático e escolha o prazo dos lembretes.</p>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                    Enviar lembrete antes do horário
-                  </label>
+                <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.whatsapp.enabled}
+                    onChange={(e) => setDraft((prev) => ({
+                      ...prev, whatsapp: { ...prev.whatsapp, enabled: e.target.checked },
+                    }))}
+                    className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                  />
+                  <span>Ativar mensagens automáticas pelo WhatsApp</span>
+                </label>
+                <div className="max-w-sm">
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Enviar lembrete antes do horário</label>
                   <select
                     value={draft.whatsapp.sendReminderBeforeMinutes}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        whatsapp: {
-                          ...prev.whatsapp,
-                          sendReminderBeforeMinutes: Number(e.target.value),
-                        },
-                      }))
-                    }
+                    onChange={(e) => setDraft((prev) => ({
+                      ...prev, whatsapp: { ...prev.whatsapp, sendReminderBeforeMinutes: Number(e.target.value) },
+                    }))}
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
                   >
                     <option value={60}>1 hora antes</option>
@@ -496,21 +476,37 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Mensagem padrão do lembrete
-                </label>
-                <textarea
-                  rows={3}
-                  value={draft.whatsapp.templateReminder}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      whatsapp: { ...prev.whatsapp, templateReminder: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
-                />
+              <div className="space-y-4 border-t border-zinc-200 pt-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900">Personalização de mensagens</h3>
+                  <p className="text-xs text-zinc-500">Use as variáveis disponíveis. Elas serão substituídas automaticamente pelos dados do agendamento.</p>
+                </div>
+                <div className="rounded-lg bg-zinc-50 p-3">
+                  <p className="text-[11px] font-semibold text-zinc-700">Variáveis disponíveis</p>
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">
+                    {{'{{nome}}'}}, {{'{{barbearia}}'}}, {{'{{servico}}'}}, {{'{{profissional}}'}}, {{'{{data}}'}}, {{'{{hora}}'}}, {{'{{link_agendamento}}'}}
+                  </p>
+                </div>
+                {([
+                  ['templateBookingConfirmation', 'Confirmação de agendamento', 'Enviada quando o cliente solicita um horário. Oriente a responder SIM ou NÃO.'],
+                  ['templateWaitlistAvailable', 'Horário da lista de espera disponível', 'Enviada quando um horário aguardado é liberado.'],
+                  ['templateBookingConfirmed', 'Agendamento confirmado', 'Enviada depois que a reserva é confirmada.'],
+                  ['templateReminder', 'Lembrete de atendimento', 'Enviada antes do horário marcado.'],
+                  ['templateCancellation', 'Cancelamento de agendamento', 'Enviada quando o agendamento é cancelado.'],
+                ] as const).map(([key, label, description]) => (
+                  <div key={key}>
+                    <label className="mb-1 block text-xs font-semibold text-zinc-800">{label}</label>
+                    <p className="mb-1.5 text-[11px] text-zinc-500">{description}</p>
+                    <textarea
+                      rows={3}
+                      value={draft.whatsapp[key]}
+                      onChange={(e) => setDraft((prev) => ({
+                        ...prev, whatsapp: { ...prev.whatsapp, [key]: e.target.value },
+                      }))}
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           ) : null}
