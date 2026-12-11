@@ -1,7 +1,7 @@
 import type { EventResult, WebhookContext } from "./router.ts";
 
 function normalizePhone(value: string) {
-  let digits = value.replace(/\\D/g, "");
+  let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
   if ((digits.length === 10 || digits.length === 11) && !digits.startsWith("55")) digits = `55${digits}`;
   return digits;
@@ -29,7 +29,7 @@ function extractText(data: Record<string, unknown>) {
 function normalizeAnswer(value: string) {
   return value
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .replace(/[^A-Z]/g, "")
     .trim();
@@ -46,7 +46,7 @@ async function processConfirmationReply(
   if (!["SIM", "NAO"].includes(answer)) return "not-a-confirmation";
 
   const normalizedIncoming = normalizePhone(fromPhone);
-  if (!/^55\\d{10,11}$/.test(normalizedIncoming)) return "invalid-phone";
+  if (!/^55\d{10,11}$/.test(normalizedIncoming)) return "invalid-phone";
 
   const { data: clients, error: clientsError } = await admin
     .from("clients")
