@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
         });
         if (!message) throw new Error("Modelo de mensagem vazio.");
 
-        const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+        const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
         const response = await fetch(`${baseUrl}/api/v1/messages/send/text`, {
           method: "POST",
           headers: {
