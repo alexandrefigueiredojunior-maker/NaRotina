@@ -64,14 +64,39 @@ Deno.serve(async (req: Request) => {
     );
     if (!allowed) return json({ error: "Você não tem permissão para gerenciar a conexão do WhatsApp." }, 403);
 
-    const { data: integration, error: integrationError } = await admin.from("company_whatsapp_integrations")
+    let { data: integration, error: integrationError } = await admin.from("company_whatsapp_integrations")
       .select("instance_name,status")
       .eq("company_id", companyId)
       .maybeSingle();
     if (integrationError) throw integrationError;
+
+    // O primeiro clique provisiona a sessão da própria empresa; o cliente não depende do suporte.
+    if (!integration?.instance_name && action === "connect") {
+      const instanceName = `narotina-${companyId.replace(/-/g, "")}`;
+      const { data: createdIntegration, error: createIntegrationError } = await admin
+        .from("company_whatsapp_integrations")
+        .insert({ company_id: companyId, instance_name: instanceName, status: "not_connected" })
+        .select("instance_name,status")
+        .single();
+
+      if (createIntegrationError?.code === "23505") {
+        const { data: existingIntegration, error: retryLookupError } = await admin
+          .from("company_whatsapp_integrations")
+          .select("instance_name,status")
+          .eq("company_id", companyId)
+          .single();
+        if (retryLookupError) throw retryLookupError;
+        integration = existingIntegration;
+      } else if (createIntegrationError) {
+        throw createIntegrationError;
+      } else {
+        integration = createdIntegration;
+      }
+    }
+
     if (!integration?.instance_name) {
       if (action === "status") return json({ configured: false, status: "not_connected", connectedPhone: null });
-      return json({ error: "A instância desta empresa ainda não foi cadastrada pelo suporte." }, 404);
+      return json({ error: "Não foi possível preparar a conexão desta barbearia." }, 500);
     }
 
     const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
