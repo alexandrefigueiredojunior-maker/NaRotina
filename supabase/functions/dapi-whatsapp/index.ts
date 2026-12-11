@@ -146,20 +146,38 @@ Deno.serve(async (req: Request) => {
       return json({ qrCodeImage: qrImage, status: String(payload.status ?? "connecting") });
     }
 
-    const status = String(payload.status ?? "not_connected").toLowerCase();
-    const connectedPhone = typeof payload.phone === "string" ? payload.phone : null;
-    const normalizedStatus = ["connected", "connecting", "disconnected", "logged_out"].includes(status)
-      ? status : "error";
-    const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
-      status: normalizedStatus,
-      connected_phone: connectedPhone,
-      last_status_at: new Date().toISOString(),
-      ...(normalizedStatus === "connected" ? { last_connected_at: new Date().toISOString() } : {}),
-      updated_at: new Date().toISOString(),
-    }).eq("company_id", companyId);
-    if (updateError) throw updateError;
+    // A D-API pode devolver os campos na raiz ou dentro de "data".
+    const providerData = payload?.data && typeof payload.data === "object"
+      ? payload.data
+      : {};
+    const rawStatus = providerData.status ?? payload.status ?? providerData.connectionStatus ?? payload.connectionStatus;
+    const providerStatus = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+    const rawPhone = providerData.phone ?? payload.phone ?? providerData.connectedPhone ?? payload.connectedPhone;
+    const connectedPhone = typeof rawPhone === "string" ? rawPhone : null;
 
-    return json({ configured: true, status: normalizedStatus, connectedPhone });
+    const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out", "error"];
+    const normalizedStatus = validStatuses.includes(providerStatus) ? providerStatus : null;
+
+    // Não transforma respostas incompletas/novos estados do provedor em "error".
+    // Nesse caso, preserva o último status conhecido no banco.
+    if (normalizedStatus) {
+      const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
+        status: normalizedStatus,
+        ...(connectedPhone ? { connected_phone: connectedPhone } : {}),
+        last_status_at: new Date().toISOString(),
+        ...(normalizedStatus === "connected" ? { last_connected_at: new Date().toISOString() } : {}),
+        updated_at: new Date().toISOString(),
+      }).eq("company_id", companyId);
+      if (updateError) throw updateError;
+    }
+
+    return json({
+      configured: true,
+      status: normalizedStatus ?? integration.status ?? "not_connected",
+      connectedPhone: connectedPhone ?? null,
+      providerStatus: providerStatus || null,
+      statusRecognized: normalizedStatus !== null,
+    });
   } catch (error) {
     console.error("[dapi-whatsapp] unexpected error", error instanceof Error ? error.message : String(error));
     return json({ error: "Não foi possível concluir a operação do WhatsApp." }, 500);
