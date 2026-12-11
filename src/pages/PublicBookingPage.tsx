@@ -16,7 +16,7 @@ type Data = {
 const DAYS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const localDate=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const money=(v:number)=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const normalizePhone=(value:string)=>{const digits=value.replace(/\\D/g,'');return (digits.length===12||digits.length===13)&&digits.startsWith('55')?digits.slice(2):digits;};
+const normalizePhone=(value:string)=>{const digits=value.replace(/\D/g,'');return (digits.length===12||digits.length===13)&&digits.startsWith('55')?digits.slice(2):digits;};
 
 export function PublicBookingPage({slug}:{slug:string}) {
  const [data,setData]=useState<Data|null>(null);
