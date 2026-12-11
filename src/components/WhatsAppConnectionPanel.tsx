@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, QrCode, RefreshCw, Smartphone, Wifi, WifiOff } from 'lucide-react';
+import { CheckCircle2, QrCode, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 type ConnectionStatus = 'not_connected' | 'connecting' | 'connected' | 'disconnected' | 'logged_out' | 'error';
