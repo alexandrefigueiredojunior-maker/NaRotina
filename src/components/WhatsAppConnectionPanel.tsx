@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, QrCode, RefreshCw, Send, Wifi, WifiOff, Webhook } from 'lucide-react';
+import { CheckCircle2, QrCode, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 type ConnectionStatus = 'not_connected' | 'connecting' | 'connected' | 'disconnected' | 'logged_out' | 'error';
@@ -20,15 +20,11 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [qrCodeImage, setQrCodeImage] = useState('');
   const [loading, setLoading] = useState(true);
   const [qrLoading, setQrLoading] = useState(false);
-  const [webhookLoading, setWebhookLoading] = useState(false);
   const [disconnectLoading, setDisconnectLoading] = useState(false);
-  const [sendLoading, setSendLoading] = useState(false);
-  const [to, setTo] = useState('');
-  const [message, setMessage] = useState('Olá! Esta é uma mensagem de teste do NaRotina.');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'send' | 'configure_webhook', extra: Record<string, string> = {}) => {
+  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
     const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
       body: { action, companyId, ...extra },
@@ -95,34 +91,6 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setError(err instanceof Error ? err.message : 'Não foi possível desconectar o WhatsApp.');
     } finally {
       setDisconnectLoading(false);
-    }
-  };
-
-  const configureWebhook = async () => {
-    setWebhookLoading(true);
-    setError('');
-    setFeedback('');
-    try {
-      await call('configure_webhook');
-      setFeedback('Webhook configurado na D-API. Os eventos desta instância serão recebidos pelo NaRotina.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível configurar o webhook.');
-    } finally {
-      setWebhookLoading(false);
-    }
-  };
-
-  const sendTest = async () => {
-    setSendLoading(true);
-    setError('');
-    setFeedback('');
-    try {
-      await call('send', { to, message });
-      setFeedback('Mensagem enviada pela D-API.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível enviar a mensagem.');
-    } finally {
-      setSendLoading(false);
     }
   };
 
@@ -211,30 +179,6 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         <>
           <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             <CheckCircle2 className="h-4 w-4 shrink-0" /> Este WhatsApp está conectado.
-          </div>
-          <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900">Recebimento de eventos</h3>
-              <p className="text-xs text-zinc-500">Todos os eventos são encaminhados ao webhook central do NaRotina.</p>
-            </div>
-            <button type="button" onClick={() => void configureWebhook()} disabled={webhookLoading}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50">
-              <Webhook className="h-4 w-4" /> {webhookLoading ? 'Configurando...' : 'Configurar webhook nesta instância'}
-            </button>
-          </div>
-          <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900">Teste de envio</h3>
-              <p className="text-xs text-zinc-500">Informe um número com DDI e DDD. Exemplo: 5534999999999.</p>
-            </div>
-            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="55 + DDD + número"
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900" />
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900" />
-            <button type="button" onClick={() => void sendTest()} disabled={sendLoading || !to.trim() || !message.trim()}
-              className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
-              <Send className="h-4 w-4" /> {sendLoading ? 'Enviando...' : 'Enviar mensagem de teste'}
-            </button>
           </div>
         </>
       ) : null}
