@@ -11,6 +11,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { narotinaService } from '../services/narotinaService';
 import { WhatsAppConnectionPanel } from '../components/WhatsAppConnectionPanel';
+import { PublicBookingLinkPanel } from '../components/PublicBookingLinkPanel';
 
 type SettingsTab =
   | 'company'
@@ -90,6 +91,8 @@ export function SettingsPage() {
           Não foi possível salvar: {saveError}
         </p>
       ) : null}
+
+      <PublicBookingLinkPanel companyId={currentUser.companyId} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Navegação lateral de seções */}
