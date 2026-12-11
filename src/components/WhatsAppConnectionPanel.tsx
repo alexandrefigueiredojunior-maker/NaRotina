@@ -149,7 +149,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          {!connected ? (
+          {configured && !connected ? (
             <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
               <QrCode className="h-3.5 w-3.5" /> {qrLoading ? 'Gerando...' : 'Conectar WhatsApp'}
@@ -174,9 +174,11 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         </div>
       ) : null}
 
-      {!configured && status === 'not_connected' ? (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-          Ao iniciar, o NaRotina criará automaticamente uma sessão exclusiva para esta barbearia.
+      {!configured ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900">
+          Nenhuma instância foi cadastrada para esta barbearia. Crie a instância no painel da D-API e informe o ID no campo
+          <code className="mx-1 rounded bg-amber-100 px-1 py-0.5">instance_name</code>
+          da tabela <code>company_whatsapp_integrations</code> no Supabase. Depois, atualize esta tela.
         </div>
       ) : null}
 
@@ -215,7 +217,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       {feedback ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{feedback}</p> : null}
       {error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        A conexão é criada automaticamente para esta barbearia. A chave da D-API e o token do webhook permanecem protegidos no backend.
+        O NaRotina utiliza a instância cadastrada manualmente no Supabase. A chave da D-API e o token do webhook permanecem protegidos no backend.
       </p>
     </div>
   );
