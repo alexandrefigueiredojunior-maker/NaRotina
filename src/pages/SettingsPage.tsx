@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CalendarClock,
@@ -20,6 +20,16 @@ type SettingsTab =
   | 'booking'
   | 'whatsapp'
   | 'system';
+
+const WHATSAPP_VARIABLES = [
+  { label: 'Nome', value: '{{nome}}' },
+  { label: 'Barbearia', value: '{{barbearia}}' },
+  { label: 'Serviço', value: '{{servico}}' },
+  { label: 'Profissional', value: '{{profissional}}' },
+  { label: 'Data', value: '{{data}}' },
+  { label: 'Hora', value: '{{hora}}' },
+  { label: 'Link de agendamento', value: '{{link_agendamento}}' },
+] as const;
 
 const TABS: {
   id: SettingsTab;
@@ -46,6 +56,27 @@ export function SettingsPage() {
   useEffect(() => setDraft(settings), [settings]);
 
   const integrationStatus = narotinaService.getIntegrationStatus();
+
+  const insertWhatsAppVariable = (key: keyof typeof draft.whatsapp, variable: string) => {
+    const textarea = messageTextareas.current[key];
+    const currentValue = draft.whatsapp[key];
+    const hasFocus = textarea && document.activeElement === textarea;
+    const start = hasFocus ? textarea.selectionStart : currentValue.length;
+    const end = hasFocus ? textarea.selectionEnd : currentValue.length;
+    const nextValue = currentValue.slice(0, start) + variable + currentValue.slice(end);
+    const nextCursor = start + variable.length;
+
+    setDraft((prev) => ({
+      ...prev,
+      whatsapp: { ...prev.whatsapp, [key]: nextValue },
+    }));
+
+    window.requestAnimationFrame(() => {
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -481,12 +512,6 @@ export function SettingsPage() {
                   <h3 className="text-sm font-semibold text-zinc-900">Personalização de mensagens</h3>
                   <p className="text-xs text-zinc-500">Use as variáveis disponíveis. Elas serão substituídas automaticamente pelos dados do agendamento.</p>
                 </div>
-                <div className="rounded-lg bg-zinc-50 p-3">
-                  <p className="text-[11px] font-semibold text-zinc-700">Variáveis disponíveis</p>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">
-                    {'{{nome}}'}, {'{{barbearia}}'}, {'{{servico}}'}, {'{{profissional}}'}, {'{{data}}'}, {'{{hora}}'}, {'{{link_agendamento}}'}
-                  </p>
-                </div>
                 {([
                   ['templateBookingConfirmation', 'Confirmação de agendamento', 'Enviada quando o cliente solicita um horário. Oriente a responder SIM ou NÃO.'],
                   ['templateWaitlistAvailable', 'Horário da lista de espera disponível', 'Enviada quando um horário aguardado é liberado.'],
@@ -498,6 +523,7 @@ export function SettingsPage() {
                     <label className="mb-1 block text-xs font-semibold text-zinc-800">{label}</label>
                     <p className="mb-1.5 text-[11px] text-zinc-500">{description}</p>
                     <textarea
+                      ref={(element) => { messageTextareas.current[key] = element; }}
                       rows={3}
                       value={draft.whatsapp[key]}
                       onChange={(e) => setDraft((prev) => ({
@@ -505,6 +531,23 @@ export function SettingsPage() {
                       }))}
                       className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                     />
+                    <div className="mt-2">
+                      <p className="mb-1.5 text-[11px] text-zinc-500">Clique em uma variável para inseri-la na mensagem:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {WHATSAPP_VARIABLES.map((variable) => (
+                          <button
+                            key={variable.value}
+                            type="button"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => insertWhatsAppVariable(key, variable.value)}
+                            className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-zinc-100"
+                            title={`Inserir ${variable.value}`}
+                          >
+                            {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
