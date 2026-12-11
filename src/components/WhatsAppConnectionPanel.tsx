@@ -65,13 +65,13 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
     setError('');
     try {
       const data = await call('connect');
-      if (!data.configured) throw new Error('A instância desta empresa ainda não foi cadastrada pelo suporte.');
+      if (!data.configured) throw new Error('Não foi possível preparar a conexão desta barbearia.');
       const nextStatus = (data.status || 'connecting') as ConnectionStatus;
       setStatus(nextStatus);
       setPhone(data.connectedPhone || '');
       setQrCodeImage(data.qrCodeImage || '');
       if (nextStatus === 'connected') setFeedback('WhatsApp já está conectado.');
-      else if (!data.qrCodeImage) throw new Error('A conexão foi iniciada, mas o QR Code ainda não está disponível. Tente atualizar em alguns segundos.');
+      else if (!data.qrCodeImage) setFeedback('Sessão iniciada. Aguardando a D-API disponibilizar o QR Code...');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível gerar o QR Code.');
     } finally {
@@ -110,7 +110,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   useEffect(() => { void refreshStatus(); }, [refreshStatus]);
 
   useEffect(() => {
-    if (!qrCodeImage || status !== 'connecting') return;
+    if (status !== 'connecting') return;
     const timer = window.setInterval(async () => {
       try {
         const latestStatus = await call('status');
@@ -125,7 +125,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       } catch {
         // Mantém o último QR enquanto o provedor renova o código.
       }
-    }, 8000);
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [qrCodeImage, status, call]);
 
@@ -149,7 +149,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          {!connected && configured ? (
+          {!connected ? (
             <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
               <QrCode className="h-3.5 w-3.5" /> {qrLoading ? 'Gerando...' : 'Conectar WhatsApp'}
@@ -157,6 +157,14 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
           ) : null}
         </div>
       </div>
+
+      {status === 'connecting' && !qrCodeImage ? (
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-zinc-200 bg-white p-6 text-center">
+          <RefreshCw className="h-6 w-6 animate-spin text-zinc-500" />
+          <p className="text-sm font-medium text-zinc-800">Preparando QR Code...</p>
+          <p className="text-xs text-zinc-500">Estamos consultando a D-API. Esta tela atualizará automaticamente.</p>
+        </div>
+      ) : null}
 
       {qrCodeImage && !connected ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-zinc-200 bg-white p-4">
@@ -166,9 +174,9 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         </div>
       ) : null}
 
-      {!configured ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          A instância ainda não foi cadastrada para esta barbearia. Entre em contato com o suporte do NaRotina.
+      {!configured && status === 'not_connected' ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+          Ao iniciar, o NaRotina criará automaticamente uma sessão exclusiva para esta barbearia.
         </div>
       ) : null}
 
@@ -180,7 +188,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
           <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3">
             <div>
               <h3 className="text-sm font-semibold text-zinc-900">Recebimento de eventos</h3>
-              <p className="text-xs text-zinc-500">Registra mensagens recebidas, enviadas e alterações de conexão no backend.</p>
+              <p className="text-xs text-zinc-500">Todos os eventos são encaminhados ao webhook central do NaRotina.</p>
             </div>
             <button type="button" onClick={() => void configureWebhook()} disabled={webhookLoading}
               className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50">
@@ -207,7 +215,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       {feedback ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{feedback}</p> : null}
       {error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        A instância é cadastrada pelo suporte do NaRotina. A chave da D-API e o token do webhook permanecem no backend.
+        A conexão é criada automaticamente para esta barbearia. A chave da D-API e o token do webhook permanecem protegidos no backend.
       </p>
     </div>
   );
