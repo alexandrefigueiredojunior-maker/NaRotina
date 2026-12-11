@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock3, MapPin, Phone, Scissors, UserRound, LoaderCircle, CheckCircle2, ArrowLeft, ArrowRight } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, Phone, Scissors, LoaderCircle, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 type Service = { id:string; name:string; description:string; price:number; duration_minutes:number };
