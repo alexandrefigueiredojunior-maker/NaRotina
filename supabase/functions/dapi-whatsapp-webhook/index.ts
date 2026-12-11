@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { dispatchWebhookEvent } from "./handlers/router.ts";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -25,7 +26,7 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
   if (!supabaseUrl || !serviceKey) return json({ error: "Backend configuration error" }, 503);
 
-  let payload: Record<string, any>;
+  let payload: Record<string, unknown>;
   try {
     payload = await req.json();
   } catch {
@@ -34,8 +35,11 @@ Deno.serve(async (req: Request) => {
 
   const event = String(payload.event ?? "");
   const sessionId = String(payload.sessionId ?? "");
-  const data = payload.data && typeof payload.data === "object" ? payload.data : {};
   if (!event || !sessionId) return json({ error: "Missing event or sessionId" }, 400);
+
+  const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data)
+    ? payload.data as Record<string, unknown>
+    : {};
 
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -47,35 +51,25 @@ Deno.serve(async (req: Request) => {
       .select("company_id")
       .eq("instance_name", sessionId)
       .maybeSingle();
+
     if (lookupError) throw lookupError;
     if (!integration?.company_id) return json({ error: "Unknown session" }, 404);
 
-    if (event === "connection.status") {
-      const status = String(data.status ?? "").toLowerCase();
-      if (["connected", "connecting", "disconnected", "logged_out", "error"].includes(status)) {
-        const phone = typeof data.phone === "string" ? data.phone : null;
-        const { error } = await admin.from("company_whatsapp_integrations").update({
-          status,
-          connected_phone: phone,
-          last_status_at: new Date().toISOString(),
-          ...(status === "connected" ? { last_connected_at: new Date().toISOString() } : {}),
-          updated_at: new Date().toISOString(),
-        }).eq("company_id", integration.company_id);
-        if (error) throw error;
-      }
-    }
+    // A roteadora centraliza a validação e encaminha cada tipo de evento ao seu processador.
+    const handled = await dispatchWebhookEvent({
+      admin,
+      companyId: integration.company_id,
+      sessionId,
+      event,
+      payload,
+      data,
+    });
 
     const providerMessageId = typeof data.id === "string" ? data.id : null;
     const traceId = typeof payload.traceId === "string" ? payload.traceId : null;
     const timestamp = String(payload.timestamp ?? data.timestamp ?? "");
     const eventKeyPart = providerMessageId ?? traceId ?? timestamp;
     const providerEventKey = `${sessionId}:${event}:${eventKeyPart || JSON.stringify(data)}`;
-    const from = data.from && typeof data.from === "object" ? data.from : {};
-    const fromJid = typeof from.jid === "string" ? from.jid : "";
-    const fromPhone = fromJid.split("@")[0] || null;
-    const messageText = typeof data.message === "string"
-      ? data.message
-      : data.message && typeof data.message.text === "string" ? data.message.text : null;
 
     const { error: insertError } = await admin.from("company_whatsapp_events").insert({
       company_id: integration.company_id,
@@ -83,20 +77,24 @@ Deno.serve(async (req: Request) => {
       provider_event_key: providerEventKey,
       provider_message_id: providerMessageId,
       event_type: event,
-      from_phone: fromPhone,
-      message_type: typeof data.type === "string" ? data.type : null,
-      message_text: messageText,
-      from_me: data.fromMe === true,
-      is_group: data.is_group === true,
+      from_phone: handled.fromPhone,
+      message_type: handled.messageType,
+      message_text: handled.messageText,
+      from_me: handled.fromMe,
+      is_group: handled.isGroup,
       trace_id: traceId,
       payload,
       received_at: typeof payload.timestamp === "string" ? payload.timestamp : new Date().toISOString(),
     });
 
     if (insertError && insertError.code !== "23505") throw insertError;
-    return json({ received: true, duplicate: insertError?.code === "23505" });
+    return json({
+      received: true,
+      routedTo: handled.handler,
+      duplicate: insertError?.code === "23505",
+    });
   } catch (error) {
-    console.error("[dapi-whatsapp-webhook] processing failed", error instanceof Error ? error.message : String(error));
+    console.error("[dapi-webhook-router] processing failed", error instanceof Error ? error.message : String(error));
     return json({ error: "Temporary processing failure" }, 503);
   }
 });
