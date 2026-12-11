@@ -98,22 +98,26 @@ Deno.serve(async (req: Request) => {
       return json({ sent: true, provider: payload });
     }
 
+    const webhookToken = Deno.env.get("DAPI_WEBHOOK_TOKEN") ?? "";
+    const webhookUrl = webhookToken.length >= 32
+      ? `${supabaseUrl.replace(/\\/$/, "")}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`
+      : "";
+
     if (action === "configure_webhook") {
-      const webhookToken = Deno.env.get("DAPI_WEBHOOK_TOKEN") ?? "";
-      if (webhookToken.length < 32) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
-      const webhookUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`;
+      if (!webhookUrl) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
       const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/webhook-config`, {
         method: "POST",
         headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
           enabled: true,
-          type: "per_event",
+          type: "single",
+          webhookUrl,
           events: {
-            "messages.received": { enabled: true, webhookUrl },
-            "messages.sent": { enabled: true, webhookUrl },
-            "message.delivered": { enabled: true, webhookUrl },
-            "message.read": { enabled: true, webhookUrl },
-            "connection.status": { enabled: true, webhookUrl },
+            "messages.received": { enabled: true },
+            "messages.sent": { enabled: true },
+            "message.delivered": { enabled: true },
+            "message.read": { enabled: true },
+            "connection.status": { enabled: true },
           },
         }),
         signal: AbortSignal.timeout(15000),
@@ -127,21 +131,88 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "connect") {
-      // A D-API usa GET /connect para abrir ou reabrir a sessão; a chamada é idempotente.
-      const connectResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/connect`, {
+      if (!webhookUrl) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
+
+      // Primeiro consulta a sessão. Se ainda não existir na D-API, cria uma sessão QR.
+      let sessionResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}`, {
         method: "GET",
         headers: { Authorization: dapiKey, Accept: "application/json" },
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(15000),
       });
-      const connectPayload = await readProviderPayload(connectResponse);
-      if (!connectResponse.ok) {
-        console.error("[dapi-whatsapp] connect failed", { status: connectResponse.status, companyId });
-        return json({ error: "A D-API não conseguiu iniciar a conexão.", providerStatus: connectResponse.status }, 502);
+      let sessionPayload = await readProviderPayload(sessionResponse);
+
+      if (sessionResponse.status === 404) {
+        sessionResponse = await fetch(`${baseUrl}/api/v1/sessions`, {
+          method: "POST",
+          headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            sessionId: integration.instance_name,
+            type: "unofficial",
+            webhookUrl,
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        sessionPayload = await readProviderPayload(sessionResponse);
       }
-      const connectData = connectPayload?.data && typeof connectPayload.data === "object" ? connectPayload.data : {};
-      const connectStatus = String(connectData.status ?? connectPayload.status ?? "").trim().toLowerCase();
-      if (connectStatus === "connected") {
-        const phone = connectData.phoneNumber ?? connectPayload.phoneNumber ?? null;
+
+      if (!sessionResponse.ok) {
+        console.error("[dapi-whatsapp] session create/read failed", { status: sessionResponse.status, companyId });
+        return json({
+          error: sessionResponse.status === 409
+            ? "A sessão já existe na D-API, mas não foi possível consultá-la. Atualize o status e tente novamente."
+            : "A D-API não conseguiu criar ou consultar a sessão.",
+          providerStatus: sessionResponse.status,
+        }, 502);
+      }
+
+      const getSessionStatus = (payload: any) => {
+        const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+        const session = data?.session && typeof data.session === "object" ? data.session : data;
+        return String(session?.status ?? session?.connectionStatus ?? data?.status ?? "").trim().toLowerCase();
+      };
+
+      let providerStatus = getSessionStatus(sessionPayload);
+      if (providerStatus === "disconnected") {
+        const reconnectResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/connect`, {
+          method: "GET",
+          headers: { Authorization: dapiKey, Accept: "application/json" },
+          signal: AbortSignal.timeout(15000),
+        });
+        const reconnectPayload = await readProviderPayload(reconnectResponse);
+        if (!reconnectResponse.ok) {
+          console.error("[dapi-whatsapp] reconnect failed", { status: reconnectResponse.status, companyId });
+          return json({ error: "A D-API não conseguiu reabrir a sessão.", providerStatus: reconnectResponse.status }, 502);
+        }
+        providerStatus = getSessionStatus(reconnectPayload) || "connecting";
+      }
+
+      // Garante que todos os eventos sejam enviados ao mesmo webhook central.
+      const webhookResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/webhook-config`, {
+        method: "POST",
+        headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          enabled: true,
+          type: "single",
+          webhookUrl,
+          events: {
+            "messages.received": { enabled: true },
+            "messages.sent": { enabled: true },
+            "message.delivered": { enabled: true },
+            "message.read": { enabled: true },
+            "connection.status": { enabled: true },
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!webhookResponse.ok) {
+        const webhookError = await readProviderPayload(webhookResponse);
+        console.error("[dapi-whatsapp] webhook setup during connect failed", { status: webhookResponse.status, companyId });
+        return json({ error: "A sessão foi criada, mas não foi possível configurar o recebimento de eventos na D-API.", providerStatus: webhookResponse.status, details: webhookError }, 502);
+      }
+
+      if (providerStatus === "connected") {
+        const data = sessionPayload?.data && typeof sessionPayload.data === "object" ? sessionPayload.data : sessionPayload;
+        const phone = data?.phoneNumber ?? data?.phone ?? data?.connectedPhone ?? null;
         const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
           status: "connected",
           ...(typeof phone === "string" ? { connected_phone: phone } : {}),
@@ -152,30 +223,35 @@ Deno.serve(async (req: Request) => {
         if (updateError) throw updateError;
         return json({ configured: true, status: "connected", connectedPhone: typeof phone === "string" ? phone : null });
       }
+
       const qrResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/qr`, {
         method: "GET",
         headers: { Authorization: dapiKey, Accept: "application/json" },
         signal: AbortSignal.timeout(12000),
       });
       const qrPayload = await readProviderPayload(qrResponse);
-      if (!qrResponse.ok) {
-        console.error("[dapi-whatsapp] QR after connect failed", { status: qrResponse.status, companyId });
-        return json({ error: "A conexão foi iniciada, mas a D-API ainda não disponibilizou o QR Code.", providerStatus: qrResponse.status }, 502);
+      if (!qrResponse.ok && qrResponse.status !== 409) {
+        console.error("[dapi-whatsapp] QR request failed", { status: qrResponse.status, companyId });
+        return json({ error: "A sessão foi iniciada, mas não foi possível consultar o QR Code.", providerStatus: qrResponse.status }, 502);
       }
-      const qrData = qrPayload?.data && typeof qrPayload.data === "object" ? qrPayload.data : {};
-      const qrImage = qrData.qrCodeImage ?? qrPayload.qrCodeImage ?? null;
-      const qrStatus = String(qrData.status ?? qrPayload.status ?? connectStatus ?? "connecting").toLowerCase();
-      const persistStatus = ["connecting", "connected", "disconnected", "logged_out"].includes(qrStatus) ? qrStatus : "connecting";
+
+      const qrData = qrPayload?.data && typeof qrPayload.data === "object" ? qrPayload.data : qrPayload;
+      const qrImage = qrData?.qrCodeImage ?? null;
+      const currentStatus = getSessionStatus(qrPayload) || providerStatus || "connecting";
+      const persistStatus = currentStatus === "connected" ? "connected" : "connecting";
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
         status: persistStatus,
         last_status_at: new Date().toISOString(),
+        ...(persistStatus === "connected" ? { last_connected_at: new Date().toISOString() } : {}),
         updated_at: new Date().toISOString(),
       }).eq("company_id", companyId);
       if (updateError) throw updateError;
+
       return json({
         configured: true,
         status: persistStatus,
         qrCodeImage: typeof qrImage === "string" ? qrImage : null,
+        qrPending: typeof qrImage !== "string",
       });
     }
 
