@@ -16,6 +16,7 @@ type Data = {
 const DAYS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const localDate=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const money=(v:number)=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const normalizePhone=(value:string)=>{const digits=value.replace(/\\D/g,'');return (digits.length===12||digits.length===13)&&digits.startsWith('55')?digits.slice(2):digits;};
 
 export function PublicBookingPage({slug}:{slug:string}) {
  const [data,setData]=useState<Data|null>(null);
@@ -29,6 +30,7 @@ export function PublicBookingPage({slug}:{slug:string}) {
  const [slot,setSlot]=useState('');
  const [clientName,setClientName]=useState('');
  const [clientPhone,setClientPhone]=useState('');
+ const [clientLookupStatus,setClientLookupStatus]=useState('');
  const [notes,setNotes]=useState('');
  const [saving,setSaving]=useState(false);
  const [bookingError,setBookingError]=useState('');
@@ -64,6 +66,28 @@ export function PublicBookingPage({slug}:{slug:string}) {
 
  useEffect(()=>{if(availableProfessionals.length&&!availableProfessionals.some(p=>p.id===professionalId))setProfessionalId(availableProfessionals[0].id);},[availableProfessionals,professionalId]);
 
+ useEffect(()=>{
+  let active=true;
+  const normalizedPhone=normalizePhone(clientPhone);
+  setClientName('');
+  setClientLookupStatus('');
+  if(!supabase||![10,11].includes(normalizedPhone.length))return;
+  setClientLookupStatus('Consultando cliente...');
+  const timer=window.setTimeout(async()=>{
+   const {data:result,error:lookupError}=await supabase.rpc('get_public_booking_client',{p_slug:slug,p_phone:normalizedPhone});
+   if(!active)return;
+   if(lookupError){setClientLookupStatus('Não foi possível consultar este número.');return;}
+   if(result?.found&&result.full_name){
+    setClientName(result.full_name);
+    setClientLookupStatus('Cliente encontrado. Nome preenchido automaticamente.');
+   }else{
+    setClientName('');
+    setClientLookupStatus('Novo cliente. Informe seu nome.');
+   }
+  },450);
+  return()=>{active=false;window.clearTimeout(timer);};
+ },[slug,clientPhone]);
+
  async function submitBooking(){
   if(!supabase||!selectedService||!selectedProfessional||!slot)return;
   setSaving(true);setBookingError('');
@@ -92,7 +116,7 @@ export function PublicBookingPage({slug}:{slug:string}) {
     <div className="rounded-xl border bg-white p-5"><label className="mb-3 block text-sm font-semibold">1. Escolha o serviço</label><div className="grid gap-2 sm:grid-cols-2">{data.services.map(s=><button key={s.id} type="button" onClick={()=>{setServiceId(s.id);setProfessionalId('');setSlot('')}} className={'rounded-lg border p-3 text-left transition '+(serviceId===s.id?'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900':'border-zinc-200 hover:border-zinc-400')}><span className="block text-sm font-semibold">{s.name}</span><span className="mt-1 block text-xs text-zinc-500">{s.duration_minutes} min · {money(s.price)}</span>{s.description&&<span className="mt-1 block text-xs text-zinc-400">{s.description}</span>}</button>)}</div></div>
     {serviceId&&<div className="rounded-xl border bg-white p-5"><label htmlFor="professional" className="mb-3 block text-sm font-semibold">2. Escolha o profissional</label><select id="professional" value={professionalId} onChange={e=>{setProfessionalId(e.target.value);setSlot('')}} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-3 text-sm"><option value="">Selecione</option>{availableProfessionals.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>{!availableProfessionals.length&&<p className="mt-2 text-xs text-amber-700">Nenhum profissional está vinculado a este serviço.</p>}</div>}
     {professionalId&&<div className="rounded-xl border bg-white p-5"><label htmlFor="booking-date" className="mb-3 block text-sm font-semibold">3. Escolha a data</label><input id="booking-date" type="date" min={today} max={localDate(new Date(Date.now()+((data.settings?.max_booking_days_ahead??60)*86400000)))} value={date} onChange={e=>setDate(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm sm:max-w-xs"/><div className="mt-5"><p className="mb-3 text-sm font-semibold">4. Horários disponíveis</p>{slotsLoading?<p className="flex items-center gap-2 text-sm text-zinc-500"><LoaderCircle className="h-4 w-4 animate-spin"/>Consultando disponibilidade...</p>:slots.length?<div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{slots.map(item=><button key={item.starts_at} type="button" onClick={()=>setSlot(item.starts_at)} className={'rounded-lg border px-3 py-2.5 text-sm font-medium '+(slot===item.starts_at?'border-zinc-900 bg-zinc-900 text-white':'border-zinc-200 hover:border-zinc-500')}>{item.label}</button>)}</div>:<p className="rounded-lg bg-zinc-50 p-4 text-sm text-zinc-500">Não há horários disponíveis nesta data. Escolha outro dia.</p>}</div></div>}
-    {slot&&<div className="rounded-xl border bg-white p-5"><h3 className="text-sm font-semibold">5. Seus dados</h3><div className="mt-4 grid gap-3"><label className="text-sm">Nome completo<input value={clientName} onChange={e=>setClientName(e.target.value)} autoComplete="name" placeholder="Seu nome" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/></label><label className="text-sm">WhatsApp com DDD<input value={clientPhone} onChange={e=>setClientPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="(34) 99999-9999" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/></label><label className="text-sm">Observação (opcional)<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Alguma informação para a barbearia?" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/></label></div><div className="mt-4 rounded-lg bg-zinc-50 p-3 text-sm"><div className="flex justify-between gap-2"><span className="text-zinc-500">Serviço</span><b>{selectedService?.name}</b></div><div className="mt-1 flex justify-between gap-2"><span className="text-zinc-500">Profissional</span><b>{selectedProfessional?.name}</b></div><div className="mt-1 flex justify-between gap-2"><span className="text-zinc-500">Data e horário</span><b>{new Date(slot).toLocaleDateString('pt-BR')} às {new Date(slot).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</b></div><div className="mt-2 flex justify-between border-t pt-2"><span className="text-zinc-500">Valor</span><b>{money(selectedService?.price??0)}</b></div></div>{bookingError&&<p role="alert" className="mt-3 text-sm text-red-600">{bookingError}</p>}<button type="button" disabled={saving||clientName.trim().length<2||clientPhone.replace(/\D/g,'').length<10} onClick={submitBooking} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?<><LoaderCircle className="h-4 w-4 animate-spin"/>Confirmando...</>:'Confirmar agendamento'}</button><p className="mt-2 text-center text-xs text-zinc-400">Ao confirmar, seus dados serão enviados à barbearia para registrar o horário.</p></div>}
+    {slot&&<div className="rounded-xl border bg-white p-5"><h3 className="text-sm font-semibold">5. Seus dados</h3><div className="mt-4 grid gap-3"><label className="text-sm">WhatsApp com DDD<input value={clientPhone} onChange={e=>setClientPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="(34) 99999-9999" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/>{clientLookupStatus&&<span className="mt-1 block text-xs text-zinc-500">{clientLookupStatus}</span>}</label><label className="text-sm">Nome completo<input value={clientName} onChange={e=>setClientName(e.target.value)} autoComplete="name" placeholder="Seu nome" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/></label><label className="text-sm">Observação (opcional)<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Alguma informação para a barbearia?" className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-sm"/></label></div><div className="mt-4 rounded-lg bg-zinc-50 p-3 text-sm"><div className="flex justify-between gap-2"><span className="text-zinc-500">Serviço</span><b>{selectedService?.name}</b></div><div className="mt-1 flex justify-between gap-2"><span className="text-zinc-500">Profissional</span><b>{selectedProfessional?.name}</b></div><div className="mt-1 flex justify-between gap-2"><span className="text-zinc-500">Data e horário</span><b>{new Date(slot).toLocaleDateString('pt-BR')} às {new Date(slot).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</b></div><div className="mt-2 flex justify-between border-t pt-2"><span className="text-zinc-500">Valor</span><b>{money(selectedService?.price??0)}</b></div></div>{bookingError&&<p role="alert" className="mt-3 text-sm text-red-600">{bookingError}</p>}<button type="button" disabled={saving||clientName.trim().length<2||clientPhone.replace(/\D/g,'').length<10} onClick={submitBooking} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?<><LoaderCircle className="h-4 w-4 animate-spin"/>Confirmando...</>:'Confirmar agendamento'}</button><p className="mt-2 text-center text-xs text-zinc-400">Ao confirmar, seus dados serão enviados à barbearia para registrar o horário.</p></div>}
     {bookingError&&!slot&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{bookingError}</p>}
    </section>
    <aside className="space-y-4"><section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">Informações</h2>{data.company.address&&<p className="mt-4 flex gap-2 text-sm text-zinc-600"><MapPin className="h-4 w-4 shrink-0"/>{data.company.address}{data.company.city_state?', '+data.company.city_state:''}</p>}{data.company.phone&&<a href={'tel:'+data.company.phone.replace(/[^0-9+]/g,'')} className="mt-3 flex gap-2 text-sm text-zinc-600"><Phone className="h-4 w-4"/>{data.company.phone}</a>}</section>
