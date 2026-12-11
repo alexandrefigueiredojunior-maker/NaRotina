@@ -16,7 +16,7 @@ function json(body: unknown, status = 200) {
 }
 
 function normalizePhone(value: string) {
-  let digits = value.replace(/\\D/g, "");
+  let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length === 10 || digits.length === 11) digits = `55${digits}`;
   return digits;
@@ -122,7 +122,7 @@ Deno.serve(async (req: Request) => {
         }
 
         const phone = normalizePhone(String(clientResult.data?.phone ?? ""));
-        if (!/^55\\d{10,11}$/.test(phone)) throw new Error("Cliente sem telefone WhatsApp válido.");
+        if (!/^55\d{10,11}$/.test(phone)) throw new Error("Cliente sem telefone WhatsApp válido.");
         const integration = integrationResult.data;
         if (!integration?.instance_name || integration.status !== "connected") {
           throw new Error("WhatsApp da barbearia desconectado ou sem instância configurada.");
