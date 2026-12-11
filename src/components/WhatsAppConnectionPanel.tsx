@@ -21,13 +21,14 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [loading, setLoading] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
+  const [disconnectLoading, setDisconnectLoading] = useState(false);
   const [sendLoading, setSendLoading] = useState(false);
   const [to, setTo] = useState('');
   const [message, setMessage] = useState('Olá! Esta é uma mensagem de teste do NaRotina.');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'send' | 'configure_webhook', extra: Record<string, string> = {}) => {
+  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'send' | 'configure_webhook', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
     const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
       body: { action, companyId, ...extra },
@@ -54,6 +55,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setPhone(data.connectedPhone || '');
       if (data.status === 'connected') setQrCodeImage('');
     } catch (err) {
+      setStatus('error');
       setError(err instanceof Error ? err.message : 'Não foi possível consultar o WhatsApp.');
     } finally {
       setLoading(false);
@@ -76,6 +78,23 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setError(err instanceof Error ? err.message : 'Não foi possível gerar o QR Code.');
     } finally {
       setQrLoading(false);
+    }
+  };
+
+
+  const disconnectWhatsApp = async () => {
+    setDisconnectLoading(true);
+    setError('');
+    setFeedback('');
+    try {
+      const data = await call('disconnect');
+      setStatus((data.status || 'disconnected') as ConnectionStatus);
+      setQrCodeImage('');
+      setFeedback('WhatsApp desconectado. A sessão foi mantida e poderá ser conectada novamente.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível desconectar o WhatsApp.');
+    } finally {
+      setDisconnectLoading(false);
     }
   };
 
@@ -149,6 +168,12 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
           </button>
+          {connected ? (
+            <button type="button" onClick={() => void disconnectWhatsApp()} disabled={disconnectLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+              <WifiOff className="h-3.5 w-3.5" /> {disconnectLoading ? 'Desconectando...' : 'Desconectar'}
+            </button>
+          ) : null}
           {configured && !connected ? (
             <button type="button" onClick={() => void requestQr()} disabled={qrLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50">

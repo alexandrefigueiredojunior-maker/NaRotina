@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const companyId = String(body.companyId ?? "");
     const action = String(body.action ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "connect", "send", "configure_webhook"].includes(action)) {
+    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "connect", "disconnect", "send", "configure_webhook"].includes(action)) {
       return json({ error: "Solicitação inválida." }, 400);
     }
 
@@ -108,6 +108,32 @@ Deno.serve(async (req: Request) => {
     const webhookUrl = webhookToken.length >= 32
       ? `${supabaseUrl.endsWith("/") ? supabaseUrl.slice(0, -1) : supabaseUrl}/functions/v1/dapi-whatsapp-webhook/${encodeURIComponent(webhookToken)}`
       : "";
+
+
+    if (action === "disconnect") {
+      const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/disconnect`, {
+        method: "POST",
+        headers: { Authorization: dapiKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await readProviderPayload(response);
+      if (!response.ok) {
+        console.error("[dapi-whatsapp] disconnect failed", { status: response.status, companyId });
+        return json({
+          error: "A D-API não conseguiu desconectar o WhatsApp. A sessão foi mantida.",
+          providerStatus: response.status,
+        }, 502);
+      }
+
+      const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
+        status: "disconnected",
+        last_status_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("company_id", companyId);
+      if (updateError) throw updateError;
+
+      return json({ configured: true, status: "disconnected", disconnected: true, provider: payload });
+    }
 
     if (action === "configure_webhook") {
       if (!webhookUrl) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
@@ -273,13 +299,26 @@ Deno.serve(async (req: Request) => {
 
     const providerData = payload?.data && typeof payload.data === "object" ? payload.data : {};
     const sessionData = providerData.session && typeof providerData.session === "object" ? providerData.session : {};
-    const rawStatus = sessionData.status ?? providerData.status ?? payload.status ?? providerData.connectionStatus ?? payload.connectionStatus;
-    const providerStatus = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+    const connectionData = providerData.connection && typeof providerData.connection === "object" ? providerData.connection : {};
+    const rawStatus = sessionData.status ?? sessionData.connectionStatus ??
+      connectionData.status ?? providerData.status ?? providerData.connectionStatus ??
+      payload.status ?? payload.connectionStatus ?? providerData.state ?? sessionData.state;
+    const rawStatusText = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+    const statusAliases: Record<string, string> = {
+      ready: "connected", open: "connected", online: "connected",
+      scan_qr: "connecting", qr: "connecting", initializing: "connecting",
+      closed: "disconnected", offline: "disconnected",
+      logout: "logged_out", loggedout: "logged_out",
+    };
+    const providerStatus = statusAliases[rawStatusText] ?? rawStatusText;
+    const rawConnected = sessionData.connected ?? connectionData.connected ?? providerData.connected ?? payload.connected;
+    const connectedFallback = typeof rawConnected === "boolean" ? (rawConnected ? "connected" : "disconnected") : "";
+    const effectiveStatus = providerStatus || connectedFallback;
     const rawPhone = sessionData.phoneNumber ?? providerData.phoneNumber ?? payload.phoneNumber ??
       sessionData.phone ?? providerData.phone ?? payload.phone ?? providerData.connectedPhone ?? payload.connectedPhone;
     const connectedPhone = typeof rawPhone === "string" ? rawPhone : null;
     const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out", "error"];
-    const normalizedStatus = validStatuses.includes(providerStatus) ? providerStatus : null;
+    const normalizedStatus = validStatuses.includes(effectiveStatus) ? effectiveStatus : null;
 
     if (normalizedStatus) {
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
@@ -297,7 +336,7 @@ Deno.serve(async (req: Request) => {
       configured: true,
       status: normalizedStatus ?? "error",
       connectedPhone,
-      providerStatus: providerStatus || null,
+      providerStatus: effectiveStatus || null,
       statusRecognized: normalizedStatus !== null,
     });
   } catch (error) {
