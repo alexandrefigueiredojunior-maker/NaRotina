@@ -216,6 +216,10 @@ export interface WhatsAppSettings {
   sendReminderBeforeMinutes: number;
   sendConfirmationOnBooking: boolean;
   templateReminder: string;
+  templateBookingConfirmation: string;
+  templateWaitlistAvailable: string;
+  templateBookingConfirmed: string;
+  templateCancellation: string;
 }
 
 export interface SystemPreferencesSettings {
