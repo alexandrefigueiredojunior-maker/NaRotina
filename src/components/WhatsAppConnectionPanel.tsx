@@ -14,11 +14,11 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 };
 
 export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
-  const [status, setStatus] = useState<ConnectionStatus>('not_connected');
+  const [status, setStatus] = useState<ConnectionStatus>('error');
   const [configured, setConfigured] = useState(false);
   const [phone, setPhone] = useState('');
   const [qrCodeImage, setQrCodeImage] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [qrLoading, setQrLoading] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
   const [disconnectLoading, setDisconnectLoading] = useState(false);
@@ -159,7 +159,7 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
           </div>
           <div>
             <p className="text-sm font-semibold text-zinc-900">Conexão da barbearia</p>
-            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{STATUS_LABELS[status]}</p>
+            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{loading ? 'Consultando status na D-API...' : STATUS_LABELS[status]}</p>
             {phone ? <p className="mt-0.5 text-xs text-zinc-600">{phone}</p> : null}
           </div>
         </div>
