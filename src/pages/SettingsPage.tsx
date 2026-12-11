@@ -53,6 +53,8 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
+  const messageTextareas = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
   useEffect(() => setDraft(settings), [settings]);
 
   const integrationStatus = narotinaService.getIntegrationStatus();
