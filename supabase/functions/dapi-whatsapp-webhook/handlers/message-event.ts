@@ -54,7 +54,7 @@ async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ sessionId, to: normalizePhone(to), text }),
+      body: JSON.stringify({ sessionId, to: to.replace(/\\D/g, ""), text }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) {
