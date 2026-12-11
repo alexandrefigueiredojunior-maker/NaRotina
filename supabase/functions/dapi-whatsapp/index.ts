@@ -64,6 +64,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (integrationError) throw integrationError;
     if (!integration?.instance_name) {
+      if (action === "status") return json({ configured: false, status: "not_connected", connectedPhone: null });
       return json({ error: "A instância desta empresa ainda não foi cadastrada pelo suporte." }, 404);
     }
 
@@ -103,7 +104,7 @@ Deno.serve(async (req: Request) => {
     }).eq("company_id", companyId);
     if (updateError) throw updateError;
 
-    return json({ status: normalizedStatus, connectedPhone });
+    return json({ configured: true, status: normalizedStatus, connectedPhone });
   } catch (error) {
     console.error("[dapi-whatsapp] unexpected error", error instanceof Error ? error.message : String(error));
     return json({ error: "Não foi possível consultar a conexão do WhatsApp." }, 500);
