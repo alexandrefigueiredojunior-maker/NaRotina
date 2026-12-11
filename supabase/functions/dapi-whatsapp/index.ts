@@ -35,17 +35,17 @@ function extractSessionDetails(payload: any) {
     closed: "disconnected", offline: "disconnected", logout: "logged_out", loggedout: "logged_out",
   };
   let rawStatus: unknown = null;
-  for (const object of objects) {
+  for (const object of [...objects].reverse()) {
     const candidate = object.status ?? object.connectionStatus ?? object.connection_state ?? object.connectionState ?? object.sessionStatus ?? object.state;
     if (typeof candidate === "string" && candidate.trim()) { rawStatus = candidate; break; }
   }
   let status = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
   status = aliases[status] ?? status;
   if (!status) {
-    for (const object of objects) if (typeof object.connected === "boolean") { status = object.connected ? "connected" : "disconnected"; break; }
+    for (const object of [...objects].reverse()) if (typeof object.connected === "boolean") { status = object.connected ? "connected" : "disconnected"; break; }
   }
   let phone: string | null = null;
-  for (const object of objects) {
+  for (const object of [...objects].reverse()) {
     const candidate = object.phoneNumber ?? object.connectedPhone ?? object.phone ?? object.wid ?? object.me?.id;
     if (typeof candidate === "string" && candidate.trim()) { phone = candidate; break; }
   }
@@ -314,7 +314,10 @@ Deno.serve(async (req: Request) => {
     });
     const payload = await readProviderPayload(dapiResponse);
     if (!dapiResponse.ok) {
-      console.error("[dapi-whatsapp] provider error", { status: dapiResponse.status, companyId });
+      console.error("[dapi-whatsapp] provider error", { status: dapiResponse.status, companyId, action });
+      if (action === "status" && dapiResponse.status === 404) {
+        return json({ error: "O ID cadastrado no Supabase não foi encontrado na D-API. Confira o instance_name desta barbearia.", code: "WHATSAPP_INSTANCE_NOT_FOUND", providerStatus: 404 }, 409);
+      }
       return json({ error: "A D-API não conseguiu atender à solicitação.", providerStatus: dapiResponse.status }, 502);
     }
 
@@ -331,6 +334,16 @@ Deno.serve(async (req: Request) => {
     const connectedPhone = sessionDetails.phone;
     const validStatuses = ["not_connected", "connecting", "connected", "disconnected", "logged_out"];
     const normalizedStatus = validStatuses.includes(effectiveStatus) ? effectiveStatus : null;
+    if (!normalizedStatus) {
+      console.error("[dapi-whatsapp] unrecognized session status", {
+        companyId,
+        responseKeys: payload && typeof payload === "object" ? Object.keys(payload) : [],
+      });
+      return json({
+        error: "A D-API respondeu, mas não foi possível identificar o status atual da sessão.",
+        statusRecognized: false,
+      }, 502);
+    }
     if (normalizedStatus) {
       const { error: updateError } = await admin.from("company_whatsapp_integrations").update({
         status: normalizedStatus,
