@@ -70,33 +70,14 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (integrationError) throw integrationError;
 
-    // O primeiro clique provisiona a sessão da própria empresa; o cliente não depende do suporte.
-    if (!integration?.instance_name && action === "connect") {
-      const instanceName = `narotina-${companyId.replace(/-/g, "")}`;
-      const { data: createdIntegration, error: createIntegrationError } = await admin
-        .from("company_whatsapp_integrations")
-        .insert({ company_id: companyId, instance_name: instanceName, status: "not_connected" })
-        .select("instance_name,status")
-        .single();
-
-      if (createIntegrationError?.code === "23505") {
-        const { data: existingIntegration, error: retryLookupError } = await admin
-          .from("company_whatsapp_integrations")
-          .select("instance_name,status")
-          .eq("company_id", companyId)
-          .single();
-        if (retryLookupError) throw retryLookupError;
-        integration = existingIntegration;
-      } else if (createIntegrationError) {
-        throw createIntegrationError;
-      } else {
-        integration = createdIntegration;
-      }
-    }
-
-    if (!integration?.instance_name) {
+    // As instâncias são provisionadas manualmente na D-API e vinculadas à empresa
+    // pelo instance_name cadastrado no Supabase. Esta função nunca cria instâncias.
+    if (!integration?.instance_name?.trim()) {
       if (action === "status") return json({ configured: false, status: "not_connected", connectedPhone: null });
-      return json({ error: "Não foi possível preparar a conexão desta barbearia." }, 500);
+      return json({
+        error: "Nenhuma instância da D-API foi cadastrada para esta barbearia. Cadastre o ID em company_whatsapp_integrations.instance_name.",
+        code: "WHATSAPP_INSTANCE_NOT_CONFIGURED",
+      }, 409);
     }
 
     const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
@@ -157,34 +138,25 @@ Deno.serve(async (req: Request) => {
     if (action === "connect") {
       if (!webhookUrl) return json({ error: "Configure o segredo DAPI_WEBHOOK_TOKEN no backend (mínimo 32 caracteres)." }, 503);
 
-      // Primeiro consulta a sessão. Se ainda não existir na D-API, cria uma sessão QR.
-      let sessionResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}`, {
+      // Consulta exclusivamente a instância já cadastrada manualmente na D-API.
+      const sessionResponse = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}`, {
         method: "GET",
         headers: { Authorization: dapiKey, Accept: "application/json" },
         signal: AbortSignal.timeout(15000),
       });
-      let sessionPayload = await readProviderPayload(sessionResponse);
+      const sessionPayload = await readProviderPayload(sessionResponse);
 
       if (sessionResponse.status === 404) {
-        sessionResponse = await fetch(`${baseUrl}/api/v1/sessions`, {
-          method: "POST",
-          headers: { Authorization: dapiKey, "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({
-            sessionId: integration.instance_name,
-            type: "unofficial",
-            webhookUrl,
-          }),
-          signal: AbortSignal.timeout(20000),
-        });
-        sessionPayload = await readProviderPayload(sessionResponse);
-      }
-
-      if (!sessionResponse.ok) {
-        console.error("[dapi-whatsapp] session create/read failed", { status: sessionResponse.status, companyId });
         return json({
-          error: sessionResponse.status === 409
-            ? "A sessão já existe na D-API, mas não foi possível consultá-la. Atualize o status e tente novamente."
-            : "A D-API não conseguiu criar ou consultar a sessão.",
+          error: "O ID cadastrado no Supabase não foi encontrado na D-API. Confira o instance_name e o ID da instância.",
+          code: "WHATSAPP_INSTANCE_NOT_FOUND",
+          providerStatus: 404,
+        }, 409);
+      }
+      if (!sessionResponse.ok) {
+        console.error("[dapi-whatsapp] session lookup failed", { status: sessionResponse.status, companyId });
+        return json({
+          error: "A D-API não conseguiu consultar a instância cadastrada.",
           providerStatus: sessionResponse.status,
         }, 502);
       }
