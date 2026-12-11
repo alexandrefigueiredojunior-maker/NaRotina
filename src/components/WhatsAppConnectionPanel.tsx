@@ -71,9 +71,23 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
 
   useEffect(() => {
     if (!qrCodeImage || status !== 'connecting') return;
-    const timer = window.setInterval(() => { void refreshStatus(); }, 10000);
+    const timer = window.setInterval(async () => {
+      try {
+        const latestStatus = await call('status');
+        setStatus(latestStatus.status as ConnectionStatus);
+        setPhone(latestStatus.connectedPhone || '');
+        if (latestStatus.status === 'connected') {
+          setQrCodeImage('');
+          return;
+        }
+        const latestQr = await call('qr');
+        if (latestQr.qrCodeImage) setQrCodeImage(latestQr.qrCodeImage);
+      } catch {
+        // O QR pode estar sendo renovado no provedor; mantém a última imagem até a próxima consulta.
+      }
+    }, 8000);
     return () => window.clearInterval(timer);
-  }, [qrCodeImage, status, refreshStatus]);
+  }, [qrCodeImage, status, call]);
 
   const connected = status === 'connected';
 
