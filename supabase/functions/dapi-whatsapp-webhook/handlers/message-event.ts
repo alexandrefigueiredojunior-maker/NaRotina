@@ -246,10 +246,15 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
         };
         await sendWhatsAppReply(sessionId, fromPhone ?? "", replies[confirmationResult] ?? "Não foi possível concluir o cancelamento. Entre em contato com a barbearia.");
       } else if (command === "SIM" || command === "NAO") {
-        confirmationResult = await processConfirmationReply(admin, companyId, fromPhone, messageText);
+        const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
+        confirmationResult = naturalResult.selectedRowId
+          ? await handleBookingFlow(context, fromPhone, null, naturalResult.selectedRowId) ?? "booking-choice-ignored"
+          : await processConfirmationReply(admin, companyId, fromPhone, messageText);
       } else {
         const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
-        if (naturalResult.intent === "cancellation") {
+        if (naturalResult.selectedRowId) {
+          confirmationResult = await handleBookingFlow(context, fromPhone, null, naturalResult.selectedRowId) ?? "booking-choice-ignored";
+        } else if (naturalResult.intent === "cancellation") {
           await clearBookingConversation(admin, companyId, fromPhone);
           confirmationResult = await processCancellationRequest(admin, companyId, fromPhone);
           const replies: Record<string, string> = {
