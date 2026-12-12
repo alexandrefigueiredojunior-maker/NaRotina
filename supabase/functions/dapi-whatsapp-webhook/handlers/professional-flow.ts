@@ -165,11 +165,6 @@ async function showAppointmentMenu(context: WebhookContext, professional: any, p
     : { data: [], error: null };
   if (error) throw error;
   const names = new Map((clients ?? []).map((item: any) => [item.id, item.full_name]));
-  const rows: MenuRow[] = appointments.slice(0, 10).map((item: any) => ({
-    rowId: "pro_appt_" + item.id,
-    title: timeLabel(item.starts_at, timezone) + " " + String(names.get(item.client_id) || "Cliente").slice(0, 12),
-    description: statusLabel(item.status),
-  }));
   const page = Math.max(0, Number(state.appointmentPage ?? 0));
   const start = page * 8;
   const visible = appointments.slice(start, start + 8);
