@@ -5,6 +5,7 @@ import { handleUnrecognizedEvent } from "./unrecognized-event.ts";
 export type WebhookContext = {
   admin: any;
   companyId: string;
+  attendanceMode: 'appointment' | 'queue';
   sessionId: string;
   event: string;
   payload: Record<string, unknown>;
