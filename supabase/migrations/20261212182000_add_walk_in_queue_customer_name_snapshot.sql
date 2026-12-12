@@ -1,0 +1,1 @@
+alter table public.walk_in_queue add column if not exists customer_name_snapshot text;

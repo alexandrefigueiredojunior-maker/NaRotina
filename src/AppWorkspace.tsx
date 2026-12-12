@@ -3,6 +3,7 @@ import { DashboardLayout } from './layouts/DashboardLayout';
 import { ErrorState, PageSkeleton } from './components/ui/StateViews';
 import { OverviewPage } from './pages/OverviewPage';
 import { SchedulePage } from './pages/SchedulePage';
+import { WalkInQueuePage } from './pages/WalkInQueuePage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { TeamPage } from './pages/TeamPage';
@@ -17,6 +18,7 @@ function WorkspaceContent() {
   switch (activeSection) {
     case 'overview': return <OverviewPage />;
     case 'schedule': return <SchedulePage />;
+    case 'walk_in_queue': return <WalkInQueuePage />;
     case 'clients': return <ClientsPage />;
     case 'services': return <ServicesPage />;
     case 'team': return <TeamPage />;

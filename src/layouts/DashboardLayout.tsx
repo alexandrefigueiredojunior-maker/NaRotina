@@ -9,6 +9,7 @@ import {
   Settings,
   UserRound,
   Users,
+  ListOrdered,
   Wallet,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'schedule', label: 'Agenda', icon: CalendarDays },
+  { id: 'walk_in_queue', label: 'Fila presencial', icon: ListOrdered },
   { id: 'clients', label: 'Clientes', icon: Users },
   { id: 'services', label: 'Serviços', icon: Scissors },
   { id: 'team', label: 'Equipe', icon: UserRound },

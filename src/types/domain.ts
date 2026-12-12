@@ -1,6 +1,7 @@
 export type NavSection =
   | 'overview'
   | 'schedule'
+  | 'walk_in_queue'
   | 'clients'
   | 'services'
   | 'team'
