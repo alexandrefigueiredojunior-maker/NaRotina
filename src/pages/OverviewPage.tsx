@@ -55,6 +55,37 @@ export function OverviewPage() {
     0
   );
 
+  const weeklyRevenue = useMemo(() => {
+    const [year, month, dayOfMonth] = TODAY_ISO.split('-').map(Number);
+    const today = new Date(Date.UTC(year, month - 1, dayOfMonth, 12));
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setUTCDate(today.getUTCDate() - (6 - index));
+      const dateISO = [
+        date.getUTCFullYear(),
+        String(date.getUTCMonth() + 1).padStart(2, '0'),
+        String(date.getUTCDate()).padStart(2, '0'),
+      ].join('-');
+      const dayAppointments = appointments.filter((appointment) =>
+        appointment.date === dateISO &&
+        appointment.status === 'concluido' &&
+        (permissions.canViewAllSchedules || !currentUser.professionalId || appointment.professionalId === currentUser.professionalId)
+      );
+      return {
+        date: dateISO,
+        label: new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'America/Sao_Paulo' })
+          .format(date)
+          .replace('.', ''),
+        amount: dayAppointments.reduce((total, appointment) => total + appointment.price, 0),
+        count: dayAppointments.length,
+      };
+    });
+    return days;
+  }, [appointments, currentUser.professionalId, permissions.canViewAllSchedules]);
+
+  const weeklyRevenueMax = Math.max(...weeklyRevenue.map((day) => day.amount), 1);
+  const weeklyRevenueTotal = weeklyRevenue.reduce((total, day) => total + day.amount, 0);
+
   const professionalStats = useMemo(() => {
     const barbers = team.filter((m) => m.active && m.serviceIds.length > 0);
     return barbers.map((member) => {
@@ -173,7 +204,7 @@ export function OverviewPage() {
         <div className="lg:col-span-8 rounded-lg border border-zinc-200 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-5 border-b border-zinc-100">
             <div>
-              <h2 className="text-base font-semibold text-zinc-900">Faturamento da semana</h2>
+              <h2 className="text-base font-semibold text-zinc-900">Faturamento dos últimos 7 dias</h2>
               <p className="text-xs text-zinc-500">
                 Receita diária estimada com base nos serviços da unidade
               </p>
@@ -181,10 +212,46 @@ export function OverviewPage() {
             
           </div>
 
-          <div className="mt-6 flex h-52 items-center justify-center rounded-lg bg-zinc-50 px-6 text-center">
-            <p className="max-w-sm text-sm text-zinc-500">
-              O gráfico será preenchido quando os agendamentos e o faturamento estiverem conectados ao banco de dados.
-            </p>
+          <div className="mt-5">
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs text-zinc-500">Faturamento realizado nos últimos 7 dias</p>
+                <p className="mt-1 font-mono text-xl font-semibold text-zinc-900 tabular-nums">
+                  {formatCurrencyBRL(weeklyRevenueTotal)}
+                </p>
+              </div>
+              <p className="text-xs text-zinc-500">
+                {weeklyRevenue.reduce((total, day) => total + day.count, 0)} atendimentos concluídos
+              </p>
+            </div>
+            <div className="grid h-40 grid-cols-7 items-end gap-2 border-b border-zinc-200 px-1">
+              {weeklyRevenue.map((day) => {
+                const barHeight = day.amount > 0
+                  ? Math.max(5, Math.round((day.amount / weeklyRevenueMax) * 100))
+                  : 0;
+                return (
+                  <div key={day.date} className="flex h-full min-w-0 flex-col items-center justify-end gap-2" title={`${day.date.split('-').reverse().join('/')} · ${formatCurrencyBRL(day.amount)} · ${day.count} atendimentos concluídos`}>
+                    <span className="hidden text-[10px] font-medium text-zinc-500 sm:block">
+                      {day.amount > 0 ? formatCurrencyBRL(day.amount) : '—'}
+                    </span>
+                    <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                      <div
+                        className="w-full max-w-10 rounded-t-md bg-zinc-800 transition-all"
+                        style={{ height: `${barHeight}%`, minHeight: day.amount > 0 ? '4px' : '0' }}
+                      />
+                    </div>
+                    <span className="pb-2 text-[10px] font-medium capitalize text-zinc-500">
+                      {day.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {weeklyRevenueTotal === 0 && (
+              <p className="mt-3 text-center text-xs text-zinc-500">
+                Ainda não há atendimentos concluídos neste período.
+              </p>
+            )}
           </div>
         </div>
 
