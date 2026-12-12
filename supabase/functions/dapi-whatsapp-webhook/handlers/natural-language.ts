@@ -240,6 +240,9 @@ export async function handleNaturalLanguageMessage(
     if (/^(trocar|trocar horario|outro horario)$/.test(text)) {
       return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_change_time" };
     }
+    if (/^(trocar profissional|mudar profissional|outro profissional|quero outro profissional)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_change_professional" };
+    }
     if (/^(nao|cancelar|desistir)$/.test(text)) {
       return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_cancel" };
     }
