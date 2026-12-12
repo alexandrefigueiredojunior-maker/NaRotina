@@ -32,7 +32,7 @@ function fallbackIntent(message: string): Intent {
   if (/\b(abre|abrem|aberto|aberta|funciona|funcionamento|fecha|fecham|horario de funcionamento)\b/.test(text)) return "opening_hours";
   if (/\b(agendar|agendamento|marcar|marca um horario|quero cortar|quero fazer|tem horario|disponibilidade)\b/.test(text)) return "booking";
   if (/\b(obrigad[oa]|valeu|agradeco|agradecido)\b/.test(text)) return "thanks";
-  if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa| tudo bem)[!.? ]*$/.test(text)) return "greeting";
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)(\\b|[!.?, ]|$)/.test(text)) return "greeting";
   return "unknown";
 }
 
@@ -146,9 +146,11 @@ async function answerOpeningHours(admin: any, companyId: string, timezone: strin
   });
   if (day !== null) {
     const label = WEEKDAY_NAMES[day];
+    const normalizedMessage = normalize(message);
+    const dayPrefix = normalizedMessage.includes("amanha") ? "Amanhã" : normalizedMessage.includes("hoje") ? "Hoje" : label.charAt(0).toUpperCase() + label.slice(1);
     return data[0].is_open
-      ? "Sim! 😊 " + label.charAt(0).toUpperCase() + label.slice(1) + " funcionamos das " + formatTime(data[0].opens_at) + " às " + formatTime(data[0].closes_at) + "."
-      : "Amanhã/nesse dia estaremos fechados. " + label.charAt(0).toUpperCase() + label.slice(1) + " não temos atendimento.";
+      ? "Sim! 😊 " + dayPrefix + " funcionamos das " + formatTime(data[0].opens_at) + " às " + formatTime(data[0].closes_at) + "."
+      : "Não, " + dayPrefix.toLowerCase() + " estaremos fechados. " + label.charAt(0).toUpperCase() + label.slice(1) + " não temos atendimento.";
   }
   return "Nosso horário de funcionamento é:\n" + lines.join("\n");
 }
