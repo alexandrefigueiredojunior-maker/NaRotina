@@ -29,7 +29,7 @@ function fallbackIntent(message: string): Intent {
   if (/\b(quanto custa|qual o preco|quais os precos|valor do|valores|preco do|precos)\b/.test(text)) return "prices";
   if (/\b(servicos|o que voces fazem|quais cortes|quais procedimentos)\b/.test(text)) return "services";
   if (/\b(onde fica|qual o endereco|endereco|localizacao|como chegar)\b/.test(text)) return "location";
-  if (/\b(abre|abrem|aberto|aberta|funciona|funcionamento|fecha|fecham|horario de funcionamento)\b/.test(text)) return "opening_hours";
+  if (/\b(abrir|abre|abrem|atende|atendem|aberto|aberta|funciona|funcionamento|fecha|fecham|horario de funcionamento)\b/.test(text)) return "opening_hours";
   if (/\b(agendar|agendamento|marcar|marca um horario|quero cortar|quero fazer|tem horario|disponibilidade)\b/.test(text)) return "booking";
   if (/\b(obrigad[oa]|valeu|agradeco|agradecido)\b/.test(text)) return "thanks";
   if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)(\\b|[!.?, ]|$)/.test(text)) return "greeting";
@@ -85,13 +85,17 @@ async function sendReply(sessionId: string, phone: string, text: string) {
   const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
   if (!apiKey) return;
   const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
-  const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
-    method: "POST",
-    headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sessionId, to: phone.replace(/\D/g, ""), text }),
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!response.ok) console.error("[whatsapp-intent] reply rejected", { status: response.status });
+  try {
+    const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
+      method: "POST",
+      headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sessionId, to: phone.replace(/\D/g, ""), text }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) console.error("[whatsapp-intent] reply rejected", { status: response.status });
+  } catch (error) {
+    console.error("[whatsapp-intent] reply failed", error instanceof Error ? error.message : String(error));
+  }
 }
 
 function localWeekday(timezone: string, offset = 0) {
