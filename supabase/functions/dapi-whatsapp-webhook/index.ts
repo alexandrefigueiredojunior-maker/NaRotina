@@ -48,12 +48,19 @@ Deno.serve(async (req: Request) => {
   try {
     const { data: integration, error: lookupError } = await admin
       .from("company_whatsapp_integrations")
-      .select("company_id, companies(attendance_mode)")
+      .select("company_id")
       .eq("instance_name", sessionId)
       .maybeSingle();
 
     if (lookupError) throw lookupError;
     if (!integration?.company_id) return json({ error: "Unknown session" }, 404);
+
+    const { data: companyConfig, error: companyConfigError } = await admin
+      .from("companies")
+      .select("attendance_mode")
+      .eq("id", integration.company_id)
+      .maybeSingle();
+    if (companyConfigError) throw companyConfigError;
 
     const providerMessageId = typeof data.id === "string" ? data.id : null;
     if (providerMessageId) {
@@ -74,7 +81,7 @@ Deno.serve(async (req: Request) => {
     const handled = await dispatchWebhookEvent({
       admin,
       companyId: integration.company_id,
-      attendanceMode: (integration.companies as any)?.attendance_mode === 'queue' ? 'queue' : 'appointment',
+      attendanceMode: companyConfig?.attendance_mode === 'queue' ? 'queue' : 'appointment',
       sessionId,
       event,
       payload,
