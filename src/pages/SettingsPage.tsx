@@ -37,7 +37,7 @@ const TABS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'company', label: 'Dados da barbearia', icon: Building2 },
+  { id: 'company', label: 'Dados da Empresa', icon: Building2 },
   { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
   { id: 'team', label: 'Equipe e permissões', icon: Shield },
   { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
