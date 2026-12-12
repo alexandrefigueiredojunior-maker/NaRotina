@@ -115,12 +115,16 @@ function dateTimeToIsoInZone(date: string, time: string, timezone: string) {
 }
 
 function defaultWorkSchedule(): WorkScheduleDay[] {
-  return WEEKDAYS.map((day) => ({
-    ...day,
-    active: day.dayIndex !== 0,
-    startTime: day.dayIndex === 0 ? '' : '09:00',
-    endTime: day.dayIndex === 0 ? '' : '20:00',
-  }));
+  return WEEKDAYS.map((day) => {
+    const shifts = day.dayIndex === 0 ? [] : [{ startTime: '09:00', endTime: '20:00' }];
+    return {
+      ...day,
+      active: shifts.length > 0,
+      startTime: shifts[0]?.startTime ?? '',
+      endTime: shifts[shifts.length - 1]?.endTime ?? '',
+      shifts,
+    };
+  });
 }
 
 export const narotinaService = {
@@ -201,12 +205,19 @@ export const narotinaService = {
       const memberHours = hours.filter((hour: any) => hour.professional_id === row.id);
       const workSchedule = memberHours.length
         ? WEEKDAYS.map((day) => {
-            const hour = memberHours.find((item: any) => item.weekday === day.dayIndex);
+            const shifts = memberHours
+              .filter((item: any) => item.weekday === day.dayIndex && item.is_working && item.starts_at && item.ends_at)
+              .sort((a: any, b: any) => String(a.starts_at).localeCompare(String(b.starts_at)))
+              .map((item: any) => ({
+                startTime: String(item.starts_at).slice(0, 5),
+                endTime: String(item.ends_at).slice(0, 5),
+              }));
             return {
               ...day,
-              active: hour?.is_working ?? false,
-              startTime: String(hour?.starts_at ?? '09:00').slice(0, 5),
-              endTime: String(hour?.ends_at ?? '20:00').slice(0, 5),
+              active: shifts.length > 0,
+              startTime: shifts[0]?.startTime ?? '',
+              endTime: shifts[shifts.length - 1]?.endTime ?? '',
+              shifts,
             };
           })
         : defaultWorkSchedule();
@@ -519,20 +530,29 @@ export const narotinaService = {
       if (error) throw error;
     }
 
-    // Mantém os sete dias sincronizados sem apagar horários válidos antes de gravar.
-    // Dias não trabalhados precisam ter horários NULL para respeitar a constraint do banco.
-    const { error: hoursError } = await client.from('professional_hours').upsert(
-      member.workSchedule.map((day) => ({
-        company_id: companyId,
-        professional_id: professionalId,
-        weekday: day.dayIndex,
-        is_working: day.active,
-        starts_at: day.active ? day.startTime : null,
-        ends_at: day.active ? day.endTime : null,
-      })),
-      { onConflict: 'professional_id,weekday' }
+    // Cada intervalo é armazenado como um registro independente do dia.
+    const { error: deleteHoursError } = await client.from('professional_hours')
+      .delete().eq('company_id', companyId).eq('professional_id', professionalId);
+    if (deleteHoursError) throw deleteHoursError;
+
+    const shiftRows = member.workSchedule.flatMap((day) =>
+      (day.shifts ?? (day.active && day.startTime && day.endTime
+        ? [{ startTime: day.startTime, endTime: day.endTime }]
+        : [])).map((shift) => ({
+          company_id: companyId,
+          professional_id: professionalId,
+          weekday: day.dayIndex,
+          is_working: true,
+          starts_at: shift.startTime,
+          ends_at: shift.endTime,
+          break_starts_at: null,
+          break_ends_at: null,
+        }))
     );
-    if (hoursError) throw hoursError;
+    if (shiftRows.length) {
+      const { error: hoursError } = await client.from('professional_hours').insert(shiftRows);
+      if (hoursError) throw hoursError;
+    }
   },
 
   async setTeamMemberActive(companyId: string, professionalId: string, active: boolean): Promise<void> {
