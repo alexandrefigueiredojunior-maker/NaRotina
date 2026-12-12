@@ -83,6 +83,9 @@ export interface WorkScheduleDay {
   active: boolean;
   startTime: string;
   endTime: string;
+}
+
+export interface ProfessionalWorkScheduleDay extends WorkScheduleDay {
   shifts: WorkScheduleShift[];
 }
 
@@ -97,7 +100,7 @@ export interface TeamMember {
   role: AccessRole;
   defaultCommissionPercent: number;
   serviceIds: string[];
-  workSchedule: WorkScheduleDay[];
+  workSchedule: ProfessionalWorkScheduleDay[];
   active: boolean;
   colorToken: string;
 }
