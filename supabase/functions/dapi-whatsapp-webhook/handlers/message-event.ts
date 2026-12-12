@@ -76,33 +76,6 @@ function normalizeAnswer(value: string) {
     .trim();
 }
 
-async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
-  const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
-  if (!apiKey) {
-    console.error("[dapi-webhook-router] DAPI_API_KEY not configured; reply skipped");
-    return;
-  }
-
-  try {
-    const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
-    const response = await fetch(`${baseUrl}/api/v1/messages/send/text`, {
-      method: "POST",
-      headers: {
-        Authorization: apiKey,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ sessionId, to: to.replace(/\D/g, ""), text }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) {
-      console.error("[dapi-webhook-router] WhatsApp reply rejected", { status: response.status });
-    }
-  } catch (error) {
-    console.error("[dapi-webhook-router] WhatsApp reply failed", error instanceof Error ? error.message : String(error));
-  }
-}
-
 async function findClientIds(admin: any, companyId: string, fromPhone: string) {
   const normalizedIncoming = normalizePhone(fromPhone);
   if (!/^\d{10}$/.test(normalizedIncoming)) return [];
@@ -163,51 +136,6 @@ async function processConfirmationReply(
     .maybeSingle();
   if (updateError) throw updateError;
   return updated?.id ? (accepted ? "appointment-confirmed" : "appointment-cancelled") : "already-processed";
-}
-
-async function processCancellationRequest(
-  admin: any,
-  companyId: string,
-  fromPhone: string | null,
-) {
-  if (!fromPhone) return "invalid-phone";
-  const matchingClientIds = await findClientIds(admin, companyId, fromPhone);
-  if (!matchingClientIds.length) return "no-matching-client";
-
-  const { data: appointments, error } = await admin
-    .from("appointments")
-    .select("id,status,whatsapp_confirmation_status,starts_at")
-    .eq("company_id", companyId)
-    .in("client_id", matchingClientIds)
-    .in("status", ["scheduled", "confirmed"])
-    .gte("starts_at", new Date().toISOString())
-    .order("starts_at", { ascending: true })
-    .limit(2);
-  if (error) throw error;
-
-  if (!appointments?.length) return "no-upcoming-appointment";
-  if (appointments.length > 1) return "multiple-upcoming-appointments";
-
-  const appointment = appointments[0];
-  const update: Record<string, unknown> = {
-    status: "cancelled",
-    cancellation_reason: "Cancelado pelo cliente via WhatsApp",
-  };
-  if (appointment.whatsapp_confirmation_status === "sent") {
-    update.whatsapp_confirmation_status = "declined";
-  }
-
-  const { data: updated, error: updateError } = await admin
-    .from("appointments")
-    .update(update)
-    .eq("id", appointment.id)
-    .eq("company_id", companyId)
-    .in("status", ["scheduled", "confirmed"])
-    .select("id")
-    .maybeSingle();
-  if (updateError) throw updateError;
-
-  return updated?.id ? "appointment-cancelled" : "already-processed";
 }
 
 export async function handleMessageEvent(context: WebhookContext): Promise<EventResult> {
