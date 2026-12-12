@@ -305,7 +305,21 @@ export function AuthGate() {
       return;
     }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setAuthUser(session?.user ?? null);
+      // A renovação do token não representa uma troca de usuário.
+      // Ignorá-la evita recarregar a identidade e remontar o AppWorkspace
+      // quando o usuário retorna a uma aba em segundo plano.
+      if (event === 'TOKEN_REFRESHED') return;
+
+      const nextUser = session?.user ?? null;
+      setAuthUser((currentUser) => {
+        // Eventos repetidos para o mesmo usuário não devem reinicializar
+        // o workspace. USER_UPDATED continua atualizando os metadados.
+        if (currentUser?.id === nextUser?.id && event !== 'USER_UPDATED') {
+          return currentUser;
+        }
+        return nextUser;
+      });
+
       if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
     });
     supabase.auth.getSession().then(({ data, error }) => {
