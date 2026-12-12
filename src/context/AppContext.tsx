@@ -23,6 +23,8 @@ import { getRolePermissions } from '../utils/formatters';
 interface AppContextValue {
   activeSection: NavSection;
   setActiveSection: (section: NavSection) => void;
+  walkInPaymentQueueId: string | null;
+  setWalkInPaymentQueueId: (id: string | null) => void;
   currentUser: UserProfile;
   permissions: RolePermissions;
   isLoading: boolean;
@@ -61,6 +63,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children, currentUser, company }: { children: React.ReactNode; currentUser: UserProfile; company: Company }) {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [walkInPaymentQueueId, setWalkInPaymentQueueId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -299,6 +302,8 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
       value={{
         activeSection,
         setActiveSection,
+        walkInPaymentQueueId,
+        setWalkInPaymentQueueId,
         currentUser,
         permissions,
         isLoading,
