@@ -181,7 +181,15 @@ export function CashPage() {
     setPaymentSplits((prev) => prev.map((item, i) => i === index ? { ...item, ...patch } : item));
   };
 
-  const submitWalkInPayment = async (e: React.FormEvent) => {\n    e.preventDefault(); if (!walkInTarget) return; const value=Number(walkInAmount);\n    if (!Number.isFinite(value)||value<=0||value-walkInTarget.remaining_amount>0.009) { setFeedback('Informe um valor válido, até o saldo pendente.'); return; }\n    setSavingWalkInPayment(true); setFeedback(null);\n    try { const methods:Record<PaymentMethod,string>={dinheiro:'cash',pix:'pix',cartao_debito:'debit_card',cartao_credito:'credit_card',transferencia:'bank_transfer',outro:'other'}; await walkInQueueService.recordPayments(currentUser.companyId,walkInTarget.id,[{amount:value,method:methods[walkInMethod] as any}]); setWalkInTarget(null); await refreshWalkInPending(); }\n    catch(error){setFeedback(error instanceof Error?error.message:'Não foi possível registrar o recebimento presencial.');} finally{setSavingWalkInPayment(false);}\n  };\n\n  const submitAppointmentPayment = async (e: React.FormEvent) => {
+  const submitWalkInPayment = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!walkInTarget) return; const value=Number(walkInAmount);
+    if (!Number.isFinite(value)||value<=0||value-walkInTarget.remaining_amount>0.009) { setFeedback('Informe um valor válido, até o saldo pendente.'); return; }
+    setSavingWalkInPayment(true); setFeedback(null);
+    try { const methods:Record<PaymentMethod,string>={dinheiro:'cash',pix:'pix',cartao_debito:'debit_card',cartao_credito:'credit_card',transferencia:'bank_transfer',outro:'other'}; await walkInQueueService.recordPayments(currentUser.companyId,walkInTarget.id,[{amount:value,method:methods[walkInMethod] as any}]); setWalkInTarget(null); await refreshWalkInPending(); }
+    catch(error){setFeedback(error instanceof Error?error.message:'Não foi possível registrar o recebimento presencial.');} finally{setSavingWalkInPayment(false);}
+  };
+
+  const submitAppointmentPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentAppointment) return;
     const valid = paymentSplits.filter((item) => Number(item.amount) > 0);
