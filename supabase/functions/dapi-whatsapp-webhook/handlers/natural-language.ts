@@ -48,6 +48,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     "Não confunda pergunta de preço com agendamento.",
     "Perguntas sobre abrir/fechar em determinado dia são opening_hours.",
     "Pedido para marcar, reservar ou consultar disponibilidade de horário é booking.",
+    "Classifique como cancellation quando o cliente quiser cancelar ou desmarcar um agendamento, disser que não poderá comparecer ou pedir para liberar o horário. Exemplos: 'preciso cancelar meu horário', 'quero desmarcar', 'não vou conseguir ir', 'não poderei comparecer'.",
     "Se houver um fluxo de agendamento em andamento, considere se a mensagem é uma resposta à etapa atual.",
     "Etapa atual do agendamento: " + (activeStep || "nenhuma"),
     "Mensagem: " + message,
