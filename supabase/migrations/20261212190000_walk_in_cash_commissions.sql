@@ -31,7 +31,7 @@ end; $$;
 drop trigger if exists walk_in_queue_create_commission on public.walk_in_queue;
 create trigger walk_in_queue_create_commission after update of status on public.walk_in_queue for each row execute function private.create_walk_in_commission_on_completion();
 create or replace function public.record_walk_in_payments(p_company_id uuid,p_walk_in_queue_id uuid,p_payments jsonb,p_notes text default null) returns integer language plpgsql security definer set search_path='' as $$
-declare v_uid uuid:=auth.uid(); v_total numeric(12,2):=0; v_paid numeric(12,2):=0; v_item jsonb; v_amount numeric(12,2); v_method text; v_count integer:=0; v_payment_id uuid; v_price numeric(12,2);
+declare v_uid uuid:=auth.uid(); v_total numeric(12,2):=0; v_paid numeric(12,2):=0; v_item jsonb; v_amount numeric(12,2); v_method text; v_count integer:=0; v_price numeric(12,2);
 begin
  if v_uid is null then raise exception 'Autenticação obrigatória.'; end if;
  if not private.has_company_permission(p_company_id,'manage_cash') then raise exception 'Sem permissão para registrar recebimentos.'; end if;
@@ -48,9 +48,9 @@ begin
  if round(v_paid+v_total,2)>v_price then raise exception 'A soma dos pagamentos ultrapassa o saldo pendente.'; end if;
  for v_item in select value from jsonb_array_elements(p_payments) loop
   v_method:=v_item->>'method'; v_amount:=(v_item->>'amount')::numeric(12,2);
-  insert into public.walk_in_payments(company_id,walk_in_queue_id,amount,method,recorded_by,notes) values(p_company_id,p_walk_in_queue_id,v_amount,v_method,v_uid,coalesce(nullif(btrim(p_notes),''),nullif(btrim(v_item->>'notes'),''))) returning id into v_payment_id;
-  insert into public.cash_entries(company_id,entry_type,category,amount,payment_method,occurred_at,description,source,recorded_by,payment_id,walk_in_queue_id)
-  values(p_company_id,'income','Atendimento presencial',v_amount,v_method,now(),'Recebimento - fila presencial','walk_in_payment',v_uid,v_payment_id,p_walk_in_queue_id);
+  insert into public.walk_in_payments(company_id,walk_in_queue_id,amount,method,recorded_by,notes) values(p_company_id,p_walk_in_queue_id,v_amount,v_method,v_uid,coalesce(nullif(btrim(p_notes),''),nullif(btrim(v_item->>'notes'),'')));
+  insert into public.cash_entries(company_id,entry_type,category,amount,payment_method,occurred_at,description,source,recorded_by,walk_in_queue_id)
+  values(p_company_id,'income','Atendimento presencial',v_amount,v_method,now(),'Recebimento - fila presencial','walk_in_payment',v_uid,p_walk_in_queue_id);
   v_count:=v_count+1;
  end loop; return v_count;
 end; $$;
