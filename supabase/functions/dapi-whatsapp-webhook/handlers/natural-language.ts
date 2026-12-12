@@ -1,0 +1,279 @@
+import type { WebhookContext } from "./router.ts";
+
+type Intent =
+  | "greeting"
+  | "thanks"
+  | "opening_hours"
+  | "services"
+  | "prices"
+  | "location"
+  | "booking"
+  | "cancellation"
+  | "unknown";
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function phoneKey(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("55")) digits = digits.slice(2);
+  if (digits.length === 11 && digits[2] === "9") digits = digits.slice(0, 2) + digits.slice(3);
+  return digits;
+}
+
+function fallbackIntent(message: string): Intent {
+  const text = normalize(message);
+  if (/\b(cancelar|cancela|desmarcar|desmarque|nao vou conseguir ir)\b/.test(text)) return "cancellation";
+  if (/\b(quanto custa|qual o preco|quais os precos|valor do|valores|preco do|precos)\b/.test(text)) return "prices";
+  if (/\b(servicos|o que voces fazem|quais cortes|quais procedimentos)\b/.test(text)) return "services";
+  if (/\b(onde fica|qual o endereco|endereco|localizacao|como chegar)\b/.test(text)) return "location";
+  if (/\b(abrir|abre|abrem|atende|atendem|aberto|aberta|funciona|funcionamento|fecha|fecham|horario de funcionamento)\b/.test(text)) return "opening_hours";
+  if (/\b(agendar|agendamento|marcar|marca um horario|quero cortar|quero fazer|tem horario|disponibilidade)\b/.test(text)) return "booking";
+  if (/\b(obrigad[oa]|valeu|agradeco|agradecido)\b/.test(text)) return "thanks";
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)(\b|[!.?, ]|$)/.test(text)) return "greeting";
+  return "unknown";
+}
+
+async function classifyIntent(message: string, activeStep: string | null): Promise<Intent> {
+  const apiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
+  if (!apiKey) return fallbackIntent(message);
+
+  const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+  const prompt = [
+    "Classifique a intenção da mensagem de um cliente de uma barbearia.",
+    "Responda somente JSON válido no formato {\"intent\":\"...\"}.",
+    "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, booking, cancellation, unknown.",
+    "Não confunda pergunta de preço com agendamento.",
+    "Perguntas sobre abrir/fechar em determinado dia são opening_hours.",
+    "Pedido para marcar, reservar ou consultar disponibilidade de horário é booking.",
+    "Se houver um fluxo de agendamento em andamento, considere se a mensagem é uma resposta à etapa atual.",
+    "Etapa atual do agendamento: " + (activeStep || "nenhuma"),
+    "Mensagem: " + message,
+  ].join("\n");
+
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(7000),
+      },
+    );
+    if (!response.ok) {
+      console.error("[whatsapp-intent] Gemini request failed", { status: response.status });
+      return fallbackIntent(message);
+    }
+    const payload = await response.json();
+    const output = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "";
+    const parsed = JSON.parse(output);
+    const allowed: Intent[] = ["greeting", "thanks", "opening_hours", "services", "prices", "location", "booking", "cancellation", "unknown"];
+    return allowed.includes(parsed.intent) ? parsed.intent : fallbackIntent(message);
+  } catch (error) {
+    console.error("[whatsapp-intent] classification fallback", error instanceof Error ? error.message : String(error));
+    return fallbackIntent(message);
+  }
+}
+
+async function sendReply(sessionId: string, phone: string, text: string) {
+  const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
+  if (!apiKey) return;
+  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
+  try {
+    const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
+      method: "POST",
+      headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sessionId, to: phone.replace(/\D/g, ""), text }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) console.error("[whatsapp-intent] reply rejected", { status: response.status });
+  } catch (error) {
+    console.error("[whatsapp-intent] reply failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
+function localWeekday(timezone: string, offset = 0) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    weekday: "short",
+  }).format(now);
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return (weekdays[parts] + offset) % 7;
+}
+
+function requestedWeekday(message: string, timezone: string): number | null {
+  const text = normalize(message);
+  const names: Record<string, number> = {
+    domingo: 0, segunda: 1, "segunda-feira": 1, terca: 2, "terca-feira": 2,
+    quarta: 3, "quarta-feira": 3, quinta: 4, "quinta-feira": 4,
+    sexta: 5, "sexta-feira": 5, sabado: 6,
+  };
+  for (const [name, day] of Object.entries(names)) {
+    if (text.includes(name)) return day;
+  }
+  if (text.includes("amanha")) return localWeekday(timezone, 1);
+  if (text.includes("hoje")) return localWeekday(timezone, 0);
+  return null;
+}
+
+const WEEKDAY_NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+function formatTime(value: string | null) {
+  return value ? value.slice(0, 5) : "";
+}
+
+async function answerOpeningHours(admin: any, companyId: string, timezone: string, message: string) {
+  const day = requestedWeekday(message, timezone);
+  let query = admin.from("business_hours")
+    .select("weekday,is_open,opens_at,closes_at,break_starts_at,break_ends_at")
+    .eq("company_id", companyId)
+    .order("weekday", { ascending: true });
+  if (day !== null) query = query.eq("weekday", day);
+  const { data, error } = await query;
+  if (error) throw error;
+  if (!data?.length) return "Ainda não encontrei os horários de funcionamento cadastrados. Posso pedir para a equipe confirmar essa informação.";
+  const lines = data.map((row: any) => {
+    const name = WEEKDAY_NAMES[Number(row.weekday)] ?? "Dia";
+    if (!row.is_open) return name + ": fechado";
+    let line = name + ": " + formatTime(row.opens_at) + " às " + formatTime(row.closes_at);
+    if (row.break_starts_at && row.break_ends_at) {
+      line += " (intervalo das " + formatTime(row.break_starts_at) + " às " + formatTime(row.break_ends_at) + ")";
+    }
+    return line;
+  });
+  if (day !== null) {
+    const label = WEEKDAY_NAMES[day];
+    const normalizedMessage = normalize(message);
+    const dayPrefix = normalizedMessage.includes("amanha") ? "Amanhã" : normalizedMessage.includes("hoje") ? "Hoje" : label.charAt(0).toUpperCase() + label.slice(1);
+    return data[0].is_open
+      ? "Sim! 😊 " + dayPrefix + " funcionamos das " + formatTime(data[0].opens_at) + " às " + formatTime(data[0].closes_at) + "."
+      : "Não, " + dayPrefix.toLowerCase() + " estaremos fechados. " + label.charAt(0).toUpperCase() + label.slice(1) + " não temos atendimento.";
+  }
+  return "Nosso horário de funcionamento é:\n" + lines.join("\n");
+}
+
+async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean) {
+  const { data, error } = await admin.from("services")
+    .select("name,description,price,duration_minutes")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("display_order", { ascending: true })
+    .limit(15);
+  if (error) throw error;
+  if (!data?.length) return "No momento não encontrei serviços ativos cadastrados. Posso pedir para a equipe te ajudar.";
+  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "BRL";
+  const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: safeCurrency });
+  const lines = data.map((service: any) => {
+    let line = "• " + service.name;
+    if (includePrices && service.price !== null && service.price !== undefined) line += " — " + money.format(Number(service.price));
+    if (service.duration_minutes) line += " (" + service.duration_minutes + " min)";
+    return line;
+  });
+  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + lines.join("\n") + "\n\nSe quiser, posso te ajudar a agendar. 💈";
+}
+
+export async function handleNaturalLanguageMessage(
+  context: WebhookContext,
+  fromPhone: string,
+  message: string,
+): Promise<{ handled: boolean; intent: Intent; activeStep: string | null; selectedRowId: string | null }> {
+  const { admin, companyId, sessionId } = context;
+  const key = phoneKey(fromPhone);
+  const { data: conversation, error: conversationError } = await admin.from("whatsapp_booking_conversations")
+    .select("step,context")
+    .eq("company_id", companyId)
+    .eq("phone_key", key)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (conversationError) throw conversationError;
+  const activeStep = conversation?.step ? String(conversation.step) : null;
+  const state = (conversation?.context ?? {}) as Record<string, any>;
+  const text = normalize(message);
+
+  if (activeStep === "service") {
+    const { data: services, error } = await admin.from("services").select("id,name")
+      .eq("company_id", companyId).eq("is_active", true);
+    if (error) throw error;
+    const match = (services ?? []).find((item: any) => normalize(String(item.name)) === text);
+    if (match) return { handled: false, intent: "booking", activeStep, selectedRowId: "svc_" + match.id };
+  }
+  if (activeStep === "professional") {
+    if (/^(qualquer um|qualquer uma|tanto faz|indiferente|o primeiro disponivel)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "pro_any" };
+    }
+    const ids = Array.isArray(state.professionalIds) ? state.professionalIds : [];
+    if (ids.length) {
+      const { data: professionals, error } = await admin.from("professionals")
+        .select("id,display_name").eq("company_id", companyId).in("id", ids);
+      if (error) throw error;
+      const match = (professionals ?? []).find((item: any) => normalize(String(item.display_name)) === text);
+      if (match) return { handled: false, intent: "booking", activeStep, selectedRowId: "pro_" + match.id };
+    }
+  }
+  if (activeStep === "slot" && Array.isArray(state.slots)) {
+    const time = text.match(/(?:^|\D)([01]?\d|2[0-3])[:h]([0-5]\d)(?:\D|$)/);
+    if (time) {
+      const wanted = String(time[1]).padStart(2, "0") + ":" + time[2];
+      const index = state.slots.findIndex((slot: any) => String(slot.label).slice(0, 5) === wanted);
+      if (index >= 0) return { handled: false, intent: "booking", activeStep, selectedRowId: "slot_" + index };
+    }
+  }
+  if (activeStep === "confirm") {
+    if (/^(sim|confirmo|pode confirmar|confirmar)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_confirm" };
+    }
+    if (/^(trocar|trocar horario|outro horario)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_change_time" };
+    }
+    if (/^(nao|cancelar|desistir)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_cancel" };
+    }
+  }
+
+  const intent = await classifyIntent(message, activeStep);
+  if (intent === "booking" || activeStep === "name") {
+    return { handled: false, intent: "booking", activeStep, selectedRowId: null };
+  }
+
+  if (intent === "cancellation") return { handled: false, intent, activeStep, selectedRowId: null };
+
+  const { data: company, error: companyError } = await admin.from("companies")
+    .select("name,timezone,currency,address,city_state,phone")
+    .eq("id", companyId)
+    .maybeSingle();
+  if (companyError) throw companyError;
+
+  let reply = "";
+  if (intent === "greeting") {
+    reply = "Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.";
+  } else if (intent === "thanks") {
+    reply = "Por nada! 😊 Se precisar de mais alguma coisa, é só chamar.";
+  } else if (intent === "opening_hours") {
+    reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message);
+  } else if (intent === "services") {
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", false);
+  } else if (intent === "prices") {
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", true);
+  } else if (intent === "location") {
+    const address = [company?.address, company?.city_state].filter(Boolean).join(" - ");
+    reply = address
+      ? "Estamos em " + address + (company?.phone ? ". Se precisar, nosso telefone é " + company.phone + "." : ".") + " 😊"
+      : "Ainda não encontrei o endereço cadastrado. Posso pedir para a equipe te passar essa informação.";
+  } else {
+    reply = "Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?";
+  }
+
+  if (activeStep) {
+    reply += "\n\nQuando quiser, podemos continuar de onde paramos no agendamento.";
+  }
+  await sendReply(sessionId, fromPhone, reply);
+  console.info("[whatsapp-intent] handled", { intent, activeStep: activeStep || "none" });
+  return { handled: true, intent, activeStep, selectedRowId: null };
+}
