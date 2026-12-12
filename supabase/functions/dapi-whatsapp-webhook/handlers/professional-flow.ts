@@ -228,10 +228,18 @@ async function showEditDates(context: WebhookContext, professional: any, phone: 
   const { data: settings, error: settingsError } = await admin.from("company_settings").select("max_booking_days_ahead").eq("company_id", companyId).maybeSingle();
   if (settingsError) throw settingsError;
   const maxDays = Math.min(90, Math.max(7, Number(settings?.max_booking_days_ahead ?? 60)));
-  const { data: professionalHours, error: hoursError } = await admin.from("professional_hours")
-    .select("weekday,is_working").eq("company_id", companyId).eq("professional_id", professional.id).eq("is_working", true);
+  const { data: configuredShifts, error: shiftsError } = await admin.from("professional_work_shifts")
+    .select("weekday").eq("company_id", companyId).eq("professional_id", professional.id);
+  if (shiftsError) throw shiftsError;
+  const { data: professionalHours, error: hoursError } = configuredShifts?.length
+    ? { data: [], error: null }
+    : await admin.from("professional_hours")
+      .select("weekday,is_working").eq("company_id", companyId).eq("professional_id", professional.id).eq("is_working", true);
   if (hoursError) throw hoursError;
-  const weekdays = new Set((professionalHours ?? []).map((item: any) => Number(item.weekday)));
+  const weekdays = new Set([
+    ...(configuredShifts ?? []).map((item: any) => Number(item.weekday)),
+    ...(professionalHours ?? []).map((item: any) => Number(item.weekday)),
+  ]);
   const dates: string[] = [];
   for (let offset = 0; offset <= maxDays; offset++) {
     const date = addDays(today, offset);
