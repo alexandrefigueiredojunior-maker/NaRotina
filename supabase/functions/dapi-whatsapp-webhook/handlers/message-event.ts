@@ -32,6 +32,12 @@ function extractText(data: Record<string, unknown>) {
 
 
 function extractSelectedRowId(data: Record<string, unknown>) {
+  const nestedData = data.data && typeof data.data === "object" && !Array.isArray(data.data)
+    ? data.data as Record<string, unknown>
+    : {};
+  const mediaData = data.media_data && typeof data.media_data === "object" && !Array.isArray(data.media_data)
+    ? data.media_data as Record<string, unknown>
+    : {};
   const message = data.message && typeof data.message === "object"
     ? data.message as Record<string, unknown>
     : {};
@@ -42,6 +48,10 @@ function extractSelectedRowId(data: Record<string, unknown>) {
     ? message.listReply as Record<string, unknown>
     : {};
   const candidates = [
+    nestedData.selected_row_id,
+    nestedData.selectedRowId,
+    mediaData.selected_row_id,
+    mediaData.selectedRowId,
     data.selected_row_id,
     data.selectedRowId,
     listResponse.selected_row_id,
@@ -51,7 +61,8 @@ function extractSelectedRowId(data: Record<string, unknown>) {
     listReply.selectedRowId,
     listReply.id,
   ];
-  return candidates.find((value) => typeof value === "string" && value.trim()) as string | undefined ?? null;
+  const selected = candidates.find((value) => typeof value === "string" && value.trim());
+  return typeof selected === "string" ? selected.trim() : null;
 }
 
 function normalizeAnswer(value: string) {
