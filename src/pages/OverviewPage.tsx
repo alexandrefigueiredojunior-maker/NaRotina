@@ -56,15 +56,15 @@ export function OverviewPage() {
   );
 
   const weeklyRevenue = useMemo(() => {
-    const today = new Date();
+    const [year, month, dayOfMonth] = TODAY_ISO.split('-').map(Number);
+    const today = new Date(Date.UTC(year, month - 1, dayOfMonth, 12));
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(today);
-      date.setHours(12, 0, 0, 0);
-      date.setDate(today.getDate() - (6 - index));
+      date.setUTCDate(today.getUTCDate() - (6 - index));
       const dateISO = [
-        date.getFullYear(),
-        String(date.getMonth() + 1).padStart(2, '0'),
-        String(date.getDate()).padStart(2, '0'),
+        date.getUTCFullYear(),
+        String(date.getUTCMonth() + 1).padStart(2, '0'),
+        String(date.getUTCDate()).padStart(2, '0'),
       ].join('-');
       const dayAppointments = appointments.filter((appointment) =>
         appointment.date === dateISO &&
@@ -204,7 +204,7 @@ export function OverviewPage() {
         <div className="lg:col-span-8 rounded-lg border border-zinc-200 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-5 border-b border-zinc-100">
             <div>
-              <h2 className="text-base font-semibold text-zinc-900">Faturamento da semana</h2>
+              <h2 className="text-base font-semibold text-zinc-900">Faturamento dos últimos 7 dias</h2>
               <p className="text-xs text-zinc-500">
                 Receita diária estimada com base nos serviços da unidade
               </p>
@@ -234,7 +234,7 @@ export function OverviewPage() {
                     <span className="hidden text-[10px] font-medium text-zinc-500 sm:block">
                       {day.amount > 0 ? formatCurrencyBRL(day.amount) : '—'}
                     </span>
-                    <div className="flex h-full w-full items-end justify-center">
+                    <div className="flex min-h-0 w-full flex-1 items-end justify-center">
                       <div
                         className="w-full max-w-10 rounded-t-md bg-zinc-800 transition-all"
                         style={{ height: `${barHeight}%`, minHeight: day.amount > 0 ? '4px' : '0' }}
