@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Lock, Plus, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TODAY_ISO } from '../data/demoData';
-import { Appointment, CashEntryType, PaymentMethod, PaymentSplit } from '../types/domain';
+import { Appointment, CashEntryType, CommissionEntry, PaymentMethod, PaymentSplit } from '../types/domain';
 import {
   formatCurrencyBRL,
   formatDateTimeBR,
