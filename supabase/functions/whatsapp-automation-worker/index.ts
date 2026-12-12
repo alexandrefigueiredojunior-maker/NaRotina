@@ -4,7 +4,7 @@ type Job = {
   id: string;
   company_id: string;
   appointment_id: string;
-  message_type: "booking_confirmation" | "booking_confirmed" | "reminder" | "cancellation";
+  message_type: "booking_confirmation" | "booking_confirmed" | "reminder" | "cancellation" | "professional_booking_confirmed" | "professional_cancellation";
   attempt_count: number;
 };
 
@@ -95,7 +95,9 @@ Deno.serve(async (req: Request) => {
           (job.message_type === "booking_confirmation" && appointment.status === "scheduled" && appointment.whatsapp_confirmation_status === "pending") ||
           (job.message_type === "booking_confirmed" && appointment.status === "confirmed") ||
           (job.message_type === "reminder" && (appointment.status === "confirmed" || appointment.whatsapp_confirmation_status === "not_required")) ||
-          (job.message_type === "cancellation" && appointment.status === "cancelled");
+          (job.message_type === "cancellation" && appointment.status === "cancelled") ||
+          (job.message_type === "professional_booking_confirmed" && appointment.status === "confirmed") ||
+          (job.message_type === "professional_cancellation" && appointment.status === "cancelled");
         if (!allowed) {
           await finish(admin, job.id, true);
           results.push({ id: job.id, status: "skipped" });
@@ -104,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
         const [clientResult, professionalResult, itemResult, companyResult, settingsResult, integrationResult] = await Promise.all([
           admin.from("clients").select("full_name,phone").eq("id", appointment.client_id).eq("company_id", job.company_id).maybeSingle(),
-          admin.from("professionals").select("display_name").eq("id", appointment.professional_id).eq("company_id", job.company_id).maybeSingle(),
+          admin.from("professionals").select("display_name,phone").eq("id", appointment.professional_id).eq("company_id", job.company_id).maybeSingle(),
           admin.from("appointment_items").select("service_name_snapshot").eq("appointment_id", job.appointment_id).eq("company_id", job.company_id).limit(1).maybeSingle(),
           admin.from("companies").select("name,timezone").eq("id", job.company_id).maybeSingle(),
           admin.from("company_settings").select("whatsapp").eq("company_id", job.company_id).maybeSingle(),
@@ -121,8 +123,9 @@ Deno.serve(async (req: Request) => {
           continue;
         }
 
-        const phone = normalizePhone(String(clientResult.data?.phone ?? ""));
-        if (!/^55\d{10,11}$/.test(phone)) throw new Error("Cliente sem telefone WhatsApp válido.");
+        const isProfessionalMessage = job.message_type === "professional_booking_confirmed" || job.message_type === "professional_cancellation";
+        const phone = normalizePhone(String(isProfessionalMessage ? professionalResult.data?.phone ?? "" : clientResult.data?.phone ?? ""));
+        if (!/^55\d{10,11}$/.test(phone)) throw new Error(isProfessionalMessage ? "Profissional sem telefone WhatsApp válido." : "Cliente sem telefone WhatsApp válido.");
         const integration = integrationResult.data;
         if (!integration?.instance_name || integration.status !== "connected") {
           throw new Error("WhatsApp da barbearia desconectado ou sem instância configurada.");
@@ -137,21 +140,28 @@ Deno.serve(async (req: Request) => {
           timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
         }).format(startsAt);
 
-        const templateKey = {
+        const professionalTemplates: Record<string, string> = {
+          professional_booking_confirmed: "Olá {{profissional}}! Novo agendamento confirmado na {{barbearia}}: {{nome}} agendou {{servico}} para {{data}} às {{hora}}.",
+          professional_cancellation: "Olá {{profissional}}! O agendamento de {{nome}} para {{data}} às {{hora}} ({{servico}}) foi cancelado.",
+        };
+        const clientTemplateKeys: Record<string, string> = {
           booking_confirmation: "templateBookingConfirmation",
           booking_confirmed: "templateBookingConfirmed",
           reminder: "templateReminder",
           cancellation: "templateCancellation",
-        }[job.message_type];
+        };
         const fallbackTemplates: Record<string, string> = {
           templateBookingConfirmation: "Olá {{nome}}! Confirme seu horário na {{barbearia}} para {{data}} às {{hora}}, com {{profissional}} ({{servico}}). Responda SIM para confirmar ou NÃO para cancelar.",
           templateBookingConfirmed: "Olá {{nome}}! Seu horário na {{barbearia}} está confirmado para {{data}} às {{hora}}.",
           templateReminder: "Olá {{nome}}! Lembramos do seu horário na {{barbearia}} hoje às {{hora}} com {{profissional}}.",
           templateCancellation: "Olá {{nome}}! Seu agendamento na {{barbearia}} para {{data}} às {{hora}} foi cancelado.",
         };
-        const template = typeof config[templateKey] === "string" && config[templateKey].trim()
-          ? config[templateKey]
-          : fallbackTemplates[templateKey];
+        const templateKey = clientTemplateKeys[job.message_type];
+        const template = isProfessionalMessage
+          ? professionalTemplates[job.message_type]
+          : typeof config[templateKey] === "string" && config[templateKey].trim()
+            ? config[templateKey]
+            : fallbackTemplates[templateKey];
         const message = renderTemplate(template, {
           nome: clientResult.data?.full_name ?? "cliente",
           barbearia: companyResult.data?.name ?? "nossa barbearia",
