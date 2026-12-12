@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Clock, Pencil, Phone, Plus, Trash2, UserRound } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { AccessRole, TeamMember, WorkScheduleDay, WorkScheduleShift } from '../types/domain';
+import { AccessRole, TeamMember, ProfessionalWorkScheduleDay, WorkScheduleShift } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
@@ -17,14 +17,14 @@ const WEEKDAYS = [
   { dayIndex: 0, label: 'Domingo' },
 ];
 
-function defaultSchedule(): WorkScheduleDay[] {
+function defaultSchedule(): ProfessionalWorkScheduleDay[] {
   return WEEKDAYS.map((day) => {
     const shifts = day.dayIndex === 0 ? [] : [{ startTime: '09:00', endTime: '20:00' }];
     return { ...day, active: shifts.length > 0, startTime: shifts[0]?.startTime ?? '', endTime: shifts[0]?.endTime ?? '', shifts };
   });
 }
 
-function normalizeSchedule(schedule?: WorkScheduleDay[]): WorkScheduleDay[] {
+function normalizeSchedule(schedule?: ProfessionalWorkScheduleDay[]): ProfessionalWorkScheduleDay[] {
   return WEEKDAYS.map((day) => {
     const saved = schedule?.find((item) => item.dayIndex === day.dayIndex);
     const shifts = saved?.shifts?.length
@@ -51,7 +51,7 @@ export function TeamPage() {
   const [phone, setPhone] = useState('');
   const [commission, setCommission] = useState('50');
   const [serviceIds, setServiceIds] = useState<string[]>([]);
-  const [workSchedule, setWorkSchedule] = useState<WorkScheduleDay[]>(defaultSchedule);
+  const [workSchedule, setWorkSchedule] = useState<ProfessionalWorkScheduleDay[]>(defaultSchedule);
   const [active, setActive] = useState(true);
   const [scheduleError, setScheduleError] = useState('');
 
@@ -83,7 +83,7 @@ export function TeamPage() {
     setServiceIds((prev) => prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]);
   };
 
-  const updateDay = (dayIndex: number, updater: (day: WorkScheduleDay) => WorkScheduleDay) => {
+  const updateDay = (dayIndex: number, updater: (day: ProfessionalWorkScheduleDay) => WorkScheduleDay) => {
     setWorkSchedule((prev) => prev.map((day) => day.dayIndex === dayIndex ? updater(day) : day));
     setScheduleError('');
   };
