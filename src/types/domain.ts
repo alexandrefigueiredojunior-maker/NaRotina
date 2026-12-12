@@ -72,12 +72,18 @@ export interface UserProfile {
   permissions?: Record<string, boolean>;
 }
 
+export interface WorkScheduleShift {
+  startTime: string;
+  endTime: string;
+}
+
 export interface WorkScheduleDay {
   dayIndex: number; // 0 = Dom, 1 = Seg, ..., 6 = Sab
   label: string;
   active: boolean;
   startTime: string;
   endTime: string;
+  shifts: WorkScheduleShift[];
 }
 
 export interface TeamMember {
