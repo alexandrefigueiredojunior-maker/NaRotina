@@ -21,6 +21,9 @@ export function CashPage() {
     appointments,
     permissions,
     currentUser,
+    reloadWorkspace,
+    walkInPaymentQueueId,
+    setWalkInPaymentQueueId,
     addCashEntry,
     confirmAppointmentIntoCash,
     recordCommissionPayout,
@@ -56,6 +59,20 @@ export function CashPage() {
   const refreshWalkInPending = async () => { try { setWalkInPending(await walkInQueueService.listPendingPayments(currentUser.companyId)); } catch (error) { setFeedback(error instanceof Error ? error.message : 'Falha ao carregar recebimentos presenciais.'); } };
 
   useEffect(() => { void refreshWalkInPending(); }, [currentUser.companyId]);
+
+  useEffect(() => {
+    if (!walkInPaymentQueueId || !walkInPending.length) return;
+    const target = walkInPending.find((item) => item.id === walkInPaymentQueueId);
+    if (target) {
+      setWalkInTarget(target);
+      setWalkInAmount(Number(target.remaining_amount).toFixed(2));
+      setWalkInMethod('pix');
+      setFeedback(null);
+    } else {
+      setFeedback('Atendimento concluído, mas não há saldo pendente para receber.');
+    }
+    setWalkInPaymentQueueId(null);
+  }, [walkInPaymentQueueId, walkInPending, setWalkInPaymentQueueId]);
 
   const pendingConference = useMemo(
     () =>
@@ -185,7 +202,7 @@ export function CashPage() {
     e.preventDefault(); if (!walkInTarget) return; const value=Number(walkInAmount);
     if (!Number.isFinite(value)||value<=0||value-walkInTarget.remaining_amount>0.009) { setFeedback('Informe um valor válido, até o saldo pendente.'); return; }
     setSavingWalkInPayment(true); setFeedback(null);
-    try { const methods:Record<PaymentMethod,string>={dinheiro:'cash',pix:'pix',cartao_debito:'debit_card',cartao_credito:'credit_card',transferencia:'bank_transfer',outro:'other'}; await walkInQueueService.recordPayments(currentUser.companyId,walkInTarget.id,[{amount:value,method:methods[walkInMethod] as any}]); setWalkInTarget(null); await refreshWalkInPending(); }
+    try { const methods:Record<PaymentMethod,string>={dinheiro:'cash',pix:'pix',cartao_debito:'debit_card',cartao_credito:'credit_card',transferencia:'bank_transfer',outro:'other'}; await walkInQueueService.recordPayments(currentUser.companyId,walkInTarget.id,[{amount:value,method:methods[walkInMethod] as any}]); setWalkInTarget(null); await refreshWalkInPending(); await reloadWorkspace(); }
     catch(error){setFeedback(error instanceof Error?error.message:'Não foi possível registrar o recebimento presencial.');} finally{setSavingWalkInPayment(false);}
   };
 
@@ -492,6 +509,34 @@ export function CashPage() {
           </div>
         </div>
       )}
+
+      <Modal
+        open={!!walkInTarget}
+        onClose={() => !savingWalkInPayment && setWalkInTarget(null)}
+        title="Conferir recebimento da fila presencial"
+        subtitle={walkInTarget ? walkInTarget.customer_name_snapshot + ' · ' + walkInTarget.service_name_snapshot + ' · Saldo pendente ' + formatCurrencyBRL(Number(walkInTarget.remaining_amount)) : ''}
+      >
+        {walkInTarget ? (
+          <form onSubmit={submitWalkInPayment} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Valor recebido (R$)</label>
+              <input type="number" min="0.01" max={Number(walkInTarget.remaining_amount).toFixed(2)} step="0.01" value={walkInAmount} onChange={(event) => setWalkInAmount(event.target.value)} required className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" />
+              <p className="mt-1 text-xs text-zinc-500">Você pode registrar um pagamento parcial e receber o restante depois.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-700">Forma de pagamento</label>
+              <select value={walkInMethod} onChange={(event) => setWalkInMethod(event.target.value as PaymentMethod)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm">
+                <option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="cartao_debito">Cartão de débito</option><option value="cartao_credito">Cartão de crédito</option><option value="transferencia">Transferência</option><option value="outro">Outro</option>
+              </select>
+            </div>
+            {feedback ? <p className="text-sm text-red-600">{feedback}</p> : null}
+            <div className="flex justify-end gap-2 border-t border-zinc-200 pt-3">
+              <button type="button" disabled={savingWalkInPayment} onClick={() => setWalkInTarget(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">Deixar pendente</button>
+              <button type="submit" disabled={savingWalkInPayment} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{savingWalkInPayment ? 'Registrando...' : 'Confirmar recebimento'}</button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
 
       <Modal open={!!paymentAppointment} onClose={() => !isSavingPayment && setPaymentAppointment(null)} title="Conferir recebimento do atendimento" subtitle={paymentAppointment ? paymentAppointment.clientName + ' · Saldo pendente ' + formatCurrencyBRL(paymentAppointment.remainingDue ?? paymentAppointment.price) : ''}>
         {paymentAppointment ? (
