@@ -162,7 +162,8 @@ async function answerServices(admin: any, companyId: string, currency: string, i
     .limit(15);
   if (error) throw error;
   if (!data?.length) return "No momento não encontrei serviços ativos cadastrados. Posso pedir para a equipe te ajudar.";
-  const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" });
+  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "BRL";
+  const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: safeCurrency });
   const lines = data.map((service: any) => {
     let line = "• " + service.name;
     if (includePrices && service.price !== null && service.price !== undefined) line += " — " + money.format(Number(service.price));
@@ -176,31 +177,72 @@ export async function handleNaturalLanguageMessage(
   context: WebhookContext,
   fromPhone: string,
   message: string,
-): Promise<{ handled: boolean; intent: Intent; activeStep: string | null }> {
+): Promise<{ handled: boolean; intent: Intent; activeStep: string | null; selectedRowId: string | null }> {
   const { admin, companyId, sessionId } = context;
   const key = phoneKey(fromPhone);
   const { data: conversation, error: conversationError } = await admin.from("whatsapp_booking_conversations")
-    .select("step")
+    .select("step,context")
     .eq("company_id", companyId)
     .eq("phone_key", key)
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
   if (conversationError) throw conversationError;
   const activeStep = conversation?.step ? String(conversation.step) : null;
-  const intent = await classifyIntent(message, activeStep);
+  const state = (conversation?.context ?? {}) as Record<string, any>;
+  const text = normalize(message);
 
-  if (intent === "booking" || activeStep === "name") {
-    return { handled: false, intent: "booking", activeStep };
+  if (activeStep === "service") {
+    const { data: services, error } = await admin.from("services").select("id,name")
+      .eq("company_id", companyId).eq("is_active", true);
+    if (error) throw error;
+    const match = (services ?? []).find((item: any) => normalize(String(item.name)) === text);
+    if (match) return { handled: false, intent: "booking", activeStep, selectedRowId: "svc_" + match.id };
+  }
+  if (activeStep === "professional") {
+    if (/^(qualquer um|qualquer uma|tanto faz|indiferente|o primeiro disponivel)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "pro_any" };
+    }
+    const ids = Array.isArray(state.professionalIds) ? state.professionalIds : [];
+    if (ids.length) {
+      const { data: professionals, error } = await admin.from("professionals")
+        .select("id,display_name").eq("company_id", companyId).in("id", ids);
+      if (error) throw error;
+      const match = (professionals ?? []).find((item: any) => normalize(String(item.display_name)) === text);
+      if (match) return { handled: false, intent: "booking", activeStep, selectedRowId: "pro_" + match.id };
+    }
+  }
+  if (activeStep === "slot" && Array.isArray(state.slots)) {
+    const time = text.match(/(?:^|\\D)([01]?\\d|2[0-3])[:h]([0-5]\\d)(?:\\D|$)/);
+    if (time) {
+      const wanted = String(time[1]).padStart(2, "0") + ":" + time[2];
+      const index = state.slots.findIndex((slot: any) => String(slot.label).slice(0, 5) === wanted);
+      if (index >= 0) return { handled: false, intent: "booking", activeStep, selectedRowId: "slot_" + index };
+    }
+  }
+  if (activeStep === "confirm") {
+    if (/^(sim|confirmo|pode confirmar|confirmar)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_confirm" };
+    }
+    if (/^(trocar|trocar horario|outro horario)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_change_time" };
+    }
+    if (/^(nao|cancelar|desistir)$/.test(text)) {
+      return { handled: false, intent: "booking", activeStep, selectedRowId: "booking_cancel" };
+    }
   }
 
-  if (intent === "cancellation") return { handled: false, intent, activeStep };
+  const intent = await classifyIntent(message, activeStep);
+  if (intent === "booking" || activeStep === "name") {
+    return { handled: false, intent: "booking", activeStep, selectedRowId: null };
+  }
+
+  if (intent === "cancellation") return { handled: false, intent, activeStep, selectedRowId: null };
 
   const { data: company, error: companyError } = await admin.from("companies")
     .select("name,timezone,currency,address,city_state,phone")
     .eq("id", companyId)
     .maybeSingle();
   if (companyError) throw companyError;
-  const name = company?.name || "a barbearia";
 
   let reply = "";
   if (intent === "greeting") {
@@ -227,5 +269,5 @@ export async function handleNaturalLanguageMessage(
   }
   await sendReply(sessionId, fromPhone, reply);
   console.info("[whatsapp-intent] handled", { intent, activeStep: activeStep || "none" });
-  return { handled: true, intent, activeStep };
+  return { handled: true, intent, activeStep, selectedRowId: null };
 }
