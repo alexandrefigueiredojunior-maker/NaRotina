@@ -164,7 +164,6 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
     const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
     confirmationResult = naturalResult.handled ? 'queue-mode:' + naturalResult.intent : 'queue-mode-ignored';
   } else if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && fromPhone) {
-  if (event === "messages.received" && !fromMe && !isGroup && fromPhone) {
     const professionalResult = await handleProfessionalMessage(context, fromPhone, messageText, selectedRowId);
     professionalMatched = professionalResult.matched;
     if (professionalMatched) confirmationResult = "professional:" + professionalResult.result;
