@@ -25,7 +25,7 @@ function phoneKey(value: string) {
 
 function fallbackIntent(message: string): Intent {
   const text = normalize(message);
-  if (/\b(cancelar|cancela|desmarcar|desmarque|nao vou conseguir ir)\b/.test(text)) return "cancellation";
+  if (/\b(cancelar|cancela|cancelamento|cancelado|cancelei|desmarcar|desmarque|desmarquei|nao vou conseguir|nao vou poder ir|nao poderei|nao posso ir|nao vou poder comparecer|liberar meu horario|liberar o horario)\b/.test(text)) return "cancellation";
   if (/\b(quanto custa|qual o preco|quais os precos|valor do|valores|preco do|precos)\b/.test(text)) return "prices";
   if (/\b(servicos|o que voces fazem|quais cortes|quais procedimentos)\b/.test(text)) return "services";
   if (/\b(onde fica|qual o endereco|endereco|localizacao|como chegar)\b/.test(text)) return "location";
@@ -48,6 +48,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     "Não confunda pergunta de preço com agendamento.",
     "Perguntas sobre abrir/fechar em determinado dia são opening_hours.",
     "Pedido para marcar, reservar ou consultar disponibilidade de horário é booking.",
+    "Classifique como cancellation quando o cliente quiser cancelar ou desmarcar um agendamento, disser que não poderá comparecer ou pedir para liberar o horário. Exemplos: 'preciso cancelar meu horário', 'quero desmarcar', 'não vou conseguir ir', 'não poderei comparecer'.",
     "Se houver um fluxo de agendamento em andamento, considere se a mensagem é uma resposta à etapa atual.",
     "Etapa atual do agendamento: " + (activeStep || "nenhuma"),
     "Mensagem: " + message,

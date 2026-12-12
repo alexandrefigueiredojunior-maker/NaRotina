@@ -1,6 +1,7 @@
 import type { EventResult, WebhookContext } from "./router.ts";
 import { clearBookingConversation, handleBookingFlow } from "./booking-flow.ts";
 import { handleNaturalLanguageMessage } from "./natural-language.ts";
+import { handleCancellationFlow } from "./cancellation-flow.ts";
 
 function normalizePhone(value: string) {
   let digits = value.replace(/\D/g, "");
@@ -75,33 +76,6 @@ function normalizeAnswer(value: string) {
     .trim();
 }
 
-async function sendWhatsAppReply(sessionId: string, to: string, text: string) {
-  const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
-  if (!apiKey) {
-    console.error("[dapi-webhook-router] DAPI_API_KEY not configured; reply skipped");
-    return;
-  }
-
-  try {
-    const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
-    const response = await fetch(`${baseUrl}/api/v1/messages/send/text`, {
-      method: "POST",
-      headers: {
-        Authorization: apiKey,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ sessionId, to: to.replace(/\D/g, ""), text }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) {
-      console.error("[dapi-webhook-router] WhatsApp reply rejected", { status: response.status });
-    }
-  } catch (error) {
-    console.error("[dapi-webhook-router] WhatsApp reply failed", error instanceof Error ? error.message : String(error));
-  }
-}
-
 async function findClientIds(admin: any, companyId: string, fromPhone: string) {
   const normalizedIncoming = normalizePhone(fromPhone);
   if (!/^\d{10}$/.test(normalizedIncoming)) return [];
@@ -164,51 +138,6 @@ async function processConfirmationReply(
   return updated?.id ? (accepted ? "appointment-confirmed" : "appointment-cancelled") : "already-processed";
 }
 
-async function processCancellationRequest(
-  admin: any,
-  companyId: string,
-  fromPhone: string | null,
-) {
-  if (!fromPhone) return "invalid-phone";
-  const matchingClientIds = await findClientIds(admin, companyId, fromPhone);
-  if (!matchingClientIds.length) return "no-matching-client";
-
-  const { data: appointments, error } = await admin
-    .from("appointments")
-    .select("id,status,whatsapp_confirmation_status,starts_at")
-    .eq("company_id", companyId)
-    .in("client_id", matchingClientIds)
-    .in("status", ["scheduled", "confirmed"])
-    .gte("starts_at", new Date().toISOString())
-    .order("starts_at", { ascending: true })
-    .limit(2);
-  if (error) throw error;
-
-  if (!appointments?.length) return "no-upcoming-appointment";
-  if (appointments.length > 1) return "multiple-upcoming-appointments";
-
-  const appointment = appointments[0];
-  const update: Record<string, unknown> = {
-    status: "cancelled",
-    cancellation_reason: "Cancelado pelo cliente via WhatsApp",
-  };
-  if (appointment.whatsapp_confirmation_status === "sent") {
-    update.whatsapp_confirmation_status = "declined";
-  }
-
-  const { data: updated, error: updateError } = await admin
-    .from("appointments")
-    .update(update)
-    .eq("id", appointment.id)
-    .eq("company_id", companyId)
-    .in("status", ["scheduled", "confirmed"])
-    .select("id")
-    .maybeSingle();
-  if (updateError) throw updateError;
-
-  return updated?.id ? "appointment-cancelled" : "already-processed";
-}
-
 export async function handleMessageEvent(context: WebhookContext): Promise<EventResult> {
   const { admin, companyId, sessionId, event, data } = context;
   const from = data.from && typeof data.from === "object"
@@ -230,21 +159,14 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   if (event === "messages.received" && !fromMe && !isGroup) {
     const selectedRowId = extractSelectedRowId(data);
     if (selectedRowId) {
-      confirmationResult = await handleBookingFlow(context, fromPhone, null, selectedRowId) ?? "interactive-choice-ignored";
+      confirmationResult = selectedRowId.startsWith("cancel_")
+        ? await handleCancellationFlow(context, fromPhone, null, selectedRowId) ?? "cancellation-choice-ignored"
+        : await handleBookingFlow(context, fromPhone, null, selectedRowId) ?? "interactive-choice-ignored";
     } else if (messageText) {
       const command = normalizeAnswer(messageText);
       if (command === "CANCELAR") {
         await clearBookingConversation(admin, companyId, fromPhone);
-        confirmationResult = await processCancellationRequest(admin, companyId, fromPhone);
-        const replies: Record<string, string> = {
-          "appointment-cancelled": "Seu agendamento foi cancelado com sucesso. O horário foi liberado na agenda. Se quiser marcar novamente, é só enviar AGENDAR.",
-          "no-upcoming-appointment": "Não encontrei nenhum agendamento futuro ativo vinculado a este WhatsApp.",
-          "multiple-upcoming-appointments": "Encontrei mais de um agendamento futuro vinculado a este WhatsApp. Para evitar cancelar o horário errado, entre em contato diretamente com a barbearia.",
-          "no-matching-client": "Não consegui localizar um cadastro vinculado a este WhatsApp. Entre em contato diretamente com a barbearia para cancelar.",
-          "invalid-phone": "Não consegui identificar seu número de WhatsApp. Entre em contato diretamente com a barbearia.",
-          "already-processed": "Este agendamento já foi atualizado. Consulte a barbearia se precisar de ajuda.",
-        };
-        await sendWhatsAppReply(sessionId, fromPhone ?? "", replies[confirmationResult] ?? "Não foi possível concluir o cancelamento. Entre em contato com a barbearia.");
+        confirmationResult = await handleCancellationFlow(context, fromPhone, messageText, null) ?? "cancellation-ignored";
       } else if (command === "SIM" || command === "NAO") {
         const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
         confirmationResult = naturalResult.selectedRowId
@@ -256,16 +178,7 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
           confirmationResult = await handleBookingFlow(context, fromPhone, null, naturalResult.selectedRowId) ?? "booking-choice-ignored";
         } else if (naturalResult.intent === "cancellation") {
           await clearBookingConversation(admin, companyId, fromPhone);
-          confirmationResult = await processCancellationRequest(admin, companyId, fromPhone);
-          const replies: Record<string, string> = {
-            "appointment-cancelled": "Seu agendamento foi cancelado com sucesso. O horário foi liberado na agenda. Se quiser marcar novamente, é só enviar AGENDAR.",
-            "no-upcoming-appointment": "Não encontrei nenhum agendamento futuro ativo vinculado a este WhatsApp.",
-            "multiple-upcoming-appointments": "Encontrei mais de um agendamento futuro vinculado a este WhatsApp. Para evitar cancelar o horário errado, entre em contato diretamente com a barbearia.",
-            "no-matching-client": "Não consegui localizar um cadastro vinculado a este WhatsApp. Entre em contato diretamente com a barbearia para cancelar.",
-            "invalid-phone": "Não consegui identificar seu número de WhatsApp. Entre em contato diretamente com a barbearia.",
-            "already-processed": "Este agendamento já foi atualizado. Consulte a barbearia se precisar de ajuda.",
-          };
-          await sendWhatsAppReply(sessionId, fromPhone, replies[confirmationResult] ?? "Não foi possível concluir o cancelamento. Entre em contato com a barbearia.");
+          confirmationResult = await handleCancellationFlow(context, fromPhone, messageText, null) ?? "cancellation-ignored";
         } else if (naturalResult.handled) {
           confirmationResult = "natural-language:" + naturalResult.intent;
         } else {
