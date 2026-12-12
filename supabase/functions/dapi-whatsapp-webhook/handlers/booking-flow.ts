@@ -383,6 +383,13 @@ export async function handleBookingFlow(
   if (key.length !== 10) return null;
 
   const company = await getCompany(admin, companyId);
+  const { data: companySettings, error: settingsError } = await admin.from("company_settings")
+    .select("whatsapp")
+    .eq("company_id", companyId)
+    .maybeSingle();
+  if (settingsError) throw settingsError;
+  if (companySettings?.whatsapp?.enabled !== true) return "booking-disabled";
+
   const { data: integration, error: integrationError } = await admin.from("company_whatsapp_integrations")
     .select("status")
     .eq("company_id", companyId)
