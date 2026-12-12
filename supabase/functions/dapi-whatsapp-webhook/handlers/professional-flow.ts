@@ -56,6 +56,11 @@ function requestedPeriod(message: string, timeZone: string): AgendaPeriod | null
     label = nextWeek ? "da próxima semana" : "desta semana";
   } else if (/\b(proximos 7 dias|proximos sete dias)\b/.test(text)) {
     startDate = today; endDate = addDays(today, 7); label = "dos próximos 7 dias";
+  } else if (/\b(mes|mensal)\b/.test(text)) {
+    startDate = today.slice(0, 8) + "01";
+    const [year, month] = startDate.split("-").map(Number);
+    endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+    label = "deste mês";
   } else {
     const weekdays: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
     const found = Object.entries(weekdays).find(([name]) => new RegExp("\\b" + name + "(?:-feira)?\\b").test(text));
@@ -147,7 +152,7 @@ async function getAppointmentsForDay(admin: any, companyId: string, professional
   const { data, error } = await admin.from("appointments")
     .select("id,client_id,starts_at,ends_at,status,total_amount,total_discount")
     .eq("company_id", companyId).eq("professional_id", professionalId)
-    .not("status", "in", '("cancelled","no_show")')
+    .in("status", ["scheduled", "confirmed", "in_progress"])
     .gte("starts_at", zonedMidnight(date, timezone)).lt("starts_at", zonedMidnight(addDays(date, 1), timezone))
     .order("starts_at", { ascending: true }).limit(100);
   if (error) throw error;
@@ -197,7 +202,7 @@ async function showCancellationDates(context: WebhookContext, professional: any,
   const today = dateInZone(new Date(), professional.timezone);
   const { data: appointments, error } = await admin.from("appointments")
     .select("starts_at").eq("company_id", companyId).eq("professional_id", professional.id)
-    .not("status", "in", '("cancelled","no_show")').gte("starts_at", zonedMidnight(today, professional.timezone))
+    .in("status", ["scheduled", "confirmed", "in_progress"]).gte("starts_at", zonedMidnight(today, professional.timezone))
     .order("starts_at", { ascending: true }).limit(1000);
   if (error) throw error;
   const dates = [...new Set((appointments ?? []).map((item: any) => dateInZone(new Date(item.starts_at), professional.timezone)))];
@@ -435,7 +440,7 @@ export async function handleProfessionalMessage(
   const state = (conversation?.context ?? {}) as Record<string, any>;
   const text = message ?? "";
   const normalized = normalizeText(text);
-  const isCancelIntent = /\b(cancelar|cancela|cancelamento|desmarcar|desmarca|desmarque|liberar horario|nao vou conseguir|nao poderei ir)\b/.test(normalized);
+  const isCancelIntent = /\b(cancelar|cancela|cancelamento|desmarcar|desmarca|desmarque|desmarquei|liberar horario|liberar o horario|nao vou conseguir|nao vou poder|nao poderei ir)\b/.test(normalized);
   const isEditIntent = /\b(editar|alterar|mudar|remarcar|reagendar)\b/.test(normalized);
   const isAgendaIntent = /\b(agenda|agendamentos|horarios|compromissos)\b/.test(normalized);
 
