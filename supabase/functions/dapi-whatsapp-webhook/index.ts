@@ -55,6 +55,21 @@ Deno.serve(async (req: Request) => {
     if (lookupError) throw lookupError;
     if (!integration?.company_id) return json({ error: "Unknown session" }, 404);
 
+    const providerMessageId = typeof data.id === "string" ? data.id : null;
+    if (providerMessageId) {
+      const { data: previousEvent, error: duplicateCheckError } = await admin
+        .from("company_whatsapp_events")
+        .select("id")
+        .eq("company_id", integration.company_id)
+        .eq("session_id", sessionId)
+        .eq("event_type", event)
+        .eq("provider_message_id", providerMessageId)
+        .limit(1)
+        .maybeSingle();
+      if (duplicateCheckError) throw duplicateCheckError;
+      if (previousEvent) return json({ received: true, duplicate: true });
+    }
+
     // A roteadora centraliza a validação e encaminha cada tipo de evento ao seu processador.
     const handled = await dispatchWebhookEvent({
       admin,
@@ -65,7 +80,6 @@ Deno.serve(async (req: Request) => {
       data,
     });
 
-    const providerMessageId = typeof data.id === "string" ? data.id : null;
     const traceId = typeof payload.traceId === "string" ? payload.traceId : null;
     const timestamp = String(payload.timestamp ?? data.timestamp ?? "");
     const eventKeyPart = providerMessageId ?? traceId ?? timestamp;
