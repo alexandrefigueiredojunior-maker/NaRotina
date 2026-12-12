@@ -1,4 +1,4 @@
-import { Company, CompanySettings, Appointment, CashEntry, CommissionEntry, CommissionPayout, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
+import { Company, CompanySettings, Appointment, CashEntry, CommissionEntry, CommissionPayout, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, ProfessionalWorkScheduleDay } from '../types/domain';
 import { INITIAL_SETTINGS } from '../data/demoData';
 import { supabase } from './supabaseClient';
 
@@ -114,7 +114,7 @@ function dateTimeToIsoInZone(date: string, time: string, timezone: string) {
   return new Date(candidate).toISOString();
 }
 
-function defaultWorkSchedule(): WorkScheduleDay[] {
+function defaultWorkSchedule(): ProfessionalWorkScheduleDay[] {
   return WEEKDAYS.map((day) => {
     const shifts = day.dayIndex === 0 ? [] : [{ startTime: '09:00', endTime: '20:00' }];
     return {
