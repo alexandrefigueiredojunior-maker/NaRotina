@@ -195,7 +195,7 @@ async function showServices(
   const page = Math.max(0, state.servicePage ?? 0);
   const start = page * 9;
   const visible = services.slice(start, start + 9);
-  const rows = visible.map((service: any) => ({
+  const rows: { rowId: string; title: string; description?: string }[] = visible.map((service: any) => ({
     rowId: "svc_" + service.id,
     title: String(service.name).slice(0, 24),
     description: money(service.price) + " • " + service.duration_minutes + " min",
