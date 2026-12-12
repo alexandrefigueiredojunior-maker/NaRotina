@@ -231,19 +231,15 @@ async function showEditDates(context: WebhookContext, professional: any, phone: 
   const { data: professionalHours, error: hoursError } = await admin.from("professional_hours")
     .select("weekday,is_working").eq("company_id", companyId).eq("professional_id", professional.id).eq("is_working", true);
   if (hoursError) throw hoursError;
-  const { data: businessHours, error: businessError } = await admin.from("business_hours")
-    .select("weekday,is_open").eq("company_id", companyId).eq("is_open", true);
-  if (businessError) throw businessError;
   const weekdays = new Set((professionalHours ?? []).map((item: any) => Number(item.weekday)));
-  const businessDays = new Set((businessHours ?? []).map((item: any) => Number(item.weekday)));
   const dates: string[] = [];
   for (let offset = 0; offset <= maxDays; offset++) {
     const date = addDays(today, offset);
     const weekday = new Date(date + "T12:00:00.000Z").getUTCDay();
-    if (weekdays.has(weekday) && businessDays.has(weekday)) dates.push(date);
+    if (weekdays.has(weekday)) dates.push(date);
   }
   if (!dates.length) {
-    await sendText(sessionId, phone, "Não encontrei dias de funcionamento disponíveis para reagendar.");
+    await sendText(sessionId, phone, "Não encontrei dias de trabalho disponíveis na sua grade para reagendar.");
     return;
   }
   const nextState = { ...state, step: "professional_edit_dates", page: 0, dates };
