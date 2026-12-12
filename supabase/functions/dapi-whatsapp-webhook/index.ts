@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
   try {
     const { data: integration, error: lookupError } = await admin
       .from("company_whatsapp_integrations")
-      .select("company_id")
+      .select("company_id, companies(attendance_mode)")
       .eq("instance_name", sessionId)
       .maybeSingle();
 
@@ -74,6 +74,7 @@ Deno.serve(async (req: Request) => {
     const handled = await dispatchWebhookEvent({
       admin,
       companyId: integration.company_id,
+      attendanceMode: (integration.companies as any)?.attendance_mode === 'queue' ? 'queue' : 'appointment',
       sessionId,
       event,
       payload,
