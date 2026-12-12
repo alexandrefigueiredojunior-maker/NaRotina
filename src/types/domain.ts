@@ -59,6 +59,7 @@ export interface Company {
   cityState: string;
   cnpj: string;
   timezone: string;
+  attendanceMode: 'appointment' | 'queue';
 }
 
 export interface UserProfile {
