@@ -1,6 +1,7 @@
 import type { EventResult, WebhookContext } from "./router.ts";
 import { clearBookingConversation, handleBookingFlow } from "./booking-flow.ts";
 import { handleNaturalLanguageMessage } from "./natural-language.ts";
+import { handleCancellationFlow } from "./cancellation-flow.ts";
 
 function normalizePhone(value: string) {
   let digits = value.replace(/\D/g, "");
@@ -230,21 +231,14 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   if (event === "messages.received" && !fromMe && !isGroup) {
     const selectedRowId = extractSelectedRowId(data);
     if (selectedRowId) {
-      confirmationResult = await handleBookingFlow(context, fromPhone, null, selectedRowId) ?? "interactive-choice-ignored";
+      confirmationResult = selectedRowId.startsWith("cancel_")
+        ? await handleCancellationFlow(context, fromPhone, null, selectedRowId) ?? "cancellation-choice-ignored"
+        : await handleBookingFlow(context, fromPhone, null, selectedRowId) ?? "interactive-choice-ignored";
     } else if (messageText) {
       const command = normalizeAnswer(messageText);
       if (command === "CANCELAR") {
         await clearBookingConversation(admin, companyId, fromPhone);
-        confirmationResult = await processCancellationRequest(admin, companyId, fromPhone);
-        const replies: Record<string, string> = {
-          "appointment-cancelled": "Seu agendamento foi cancelado com sucesso. O horário foi liberado na agenda. Se quiser marcar novamente, é só enviar AGENDAR.",
-          "no-upcoming-appointment": "Não encontrei nenhum agendamento futuro ativo vinculado a este WhatsApp.",
-          "multiple-upcoming-appointments": "Encontrei mais de um agendamento futuro vinculado a este WhatsApp. Para evitar cancelar o horário errado, entre em contato diretamente com a barbearia.",
-          "no-matching-client": "Não consegui localizar um cadastro vinculado a este WhatsApp. Entre em contato diretamente com a barbearia para cancelar.",
-          "invalid-phone": "Não consegui identificar seu número de WhatsApp. Entre em contato diretamente com a barbearia.",
-          "already-processed": "Este agendamento já foi atualizado. Consulte a barbearia se precisar de ajuda.",
-        };
-        await sendWhatsAppReply(sessionId, fromPhone ?? "", replies[confirmationResult] ?? "Não foi possível concluir o cancelamento. Entre em contato com a barbearia.");
+        confirmationResult = await handleCancellationFlow(context, fromPhone, messageText, null) ?? "cancellation-ignored";
       } else if (command === "SIM" || command === "NAO") {
         const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
         confirmationResult = naturalResult.selectedRowId
@@ -256,16 +250,7 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
           confirmationResult = await handleBookingFlow(context, fromPhone, null, naturalResult.selectedRowId) ?? "booking-choice-ignored";
         } else if (naturalResult.intent === "cancellation") {
           await clearBookingConversation(admin, companyId, fromPhone);
-          confirmationResult = await processCancellationRequest(admin, companyId, fromPhone);
-          const replies: Record<string, string> = {
-            "appointment-cancelled": "Seu agendamento foi cancelado com sucesso. O horário foi liberado na agenda. Se quiser marcar novamente, é só enviar AGENDAR.",
-            "no-upcoming-appointment": "Não encontrei nenhum agendamento futuro ativo vinculado a este WhatsApp.",
-            "multiple-upcoming-appointments": "Encontrei mais de um agendamento futuro vinculado a este WhatsApp. Para evitar cancelar o horário errado, entre em contato diretamente com a barbearia.",
-            "no-matching-client": "Não consegui localizar um cadastro vinculado a este WhatsApp. Entre em contato diretamente com a barbearia para cancelar.",
-            "invalid-phone": "Não consegui identificar seu número de WhatsApp. Entre em contato diretamente com a barbearia.",
-            "already-processed": "Este agendamento já foi atualizado. Consulte a barbearia se precisar de ajuda.",
-          };
-          await sendWhatsAppReply(sessionId, fromPhone, replies[confirmationResult] ?? "Não foi possível concluir o cancelamento. Entre em contato com a barbearia.");
+          confirmationResult = await handleCancellationFlow(context, fromPhone, messageText, null) ?? "cancellation-ignored";
         } else if (naturalResult.handled) {
           confirmationResult = "natural-language:" + naturalResult.intent;
         } else {
