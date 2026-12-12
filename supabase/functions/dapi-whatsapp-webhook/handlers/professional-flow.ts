@@ -247,7 +247,6 @@ async function showEditDates(context: WebhookContext, professional: any, phone: 
     return;
   }
   const nextState = { ...state, step: "professional_edit_dates", page: 0, dates };
-  const page = 0;
   const visible = dates.slice(0, 8);
   const rows: MenuRow[] = visible.map((date) => ({ rowId: "pro_edit_date_" + date, title: dateLabel(date, "UTC"), description: date }));
   if (dates.length > 8) rows.push({ rowId: "pro_edit_dates_next", title: "Próximas datas" });
@@ -440,7 +439,7 @@ export async function handleProfessionalMessage(
   const state = (conversation?.context ?? {}) as Record<string, any>;
   const text = message ?? "";
   const normalized = normalizeText(text);
-  const isCancelIntent = /\b(cancelar|cancela|cancelamento|desmarcar|desmarca|desmarque|desmarquei|liberar horario|liberar o horario|nao vou conseguir|nao vou poder|nao poderei ir)\b/.test(normalized);
+  const isCancelIntent = /\b(cancelar|cancela|cancelamento|desmarcar|desmarca|desmarque|desmarquei|liberar horario|liberar o horario|nao vou conseguir|nao vou poder|nao poderei ir|nao poderei comparecer|nao posso comparecer)\b/.test(normalized);
   const isEditIntent = /\b(editar|alterar|mudar|remarcar|reagendar)\b/.test(normalized);
   const isAgendaIntent = /\b(agenda|agendamentos|horarios|compromissos)\b/.test(normalized);
 
