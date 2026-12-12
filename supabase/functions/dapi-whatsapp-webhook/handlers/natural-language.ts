@@ -75,6 +75,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     const output = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "";
     const parsed = JSON.parse(output);
     const allowed: Intent[] = ["greeting", "thanks", "opening_hours", "services", "prices", "location", "booking", "cancellation", "unknown"];
+    if (parsed.intent === "unknown") return fallbackIntent(message);
     return allowed.includes(parsed.intent) ? parsed.intent : fallbackIntent(message);
   } catch (error) {
     console.error("[whatsapp-intent] classification fallback", error instanceof Error ? error.message : String(error));
