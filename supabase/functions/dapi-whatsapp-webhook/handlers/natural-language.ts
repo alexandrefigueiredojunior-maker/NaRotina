@@ -7,6 +7,7 @@ type Intent =
   | "services"
   | "prices"
   | "location"
+  | "queue_status"
   | "booking"
   | "cancellation"
   | "unknown";
@@ -25,6 +26,7 @@ function phoneKey(value: string) {
 
 function fallbackIntent(message: string): Intent {
   const text = normalize(message);
+  if (/\b(fila|esperando|aguardando|minha vez|minha senha|quantas pessoas|quanto tempo|demora|previsao de atendimento|previsao da fila|situacao da fila|movimento da fila)\b/.test(text)) return "queue_status";
   if (/\b(cancelar|cancela|cancelamento|cancelado|cancelei|desmarcar|desmarque|desmarquei|nao vou conseguir|nao vou poder ir|nao poderei|nao posso ir|nao vou poder comparecer|liberar meu horario|liberar o horario)\b/.test(text)) return "cancellation";
   if (/\b(quanto custa|qual o preco|quais os precos|valor do|valores|preco do|precos)\b/.test(text)) return "prices";
   if (/\b(servicos|o que voces fazem|quais cortes|quais procedimentos)\b/.test(text)) return "services";
@@ -44,7 +46,8 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
   const prompt = [
     "Classifique a intenção da mensagem de um cliente de uma barbearia.",
     "Responda somente JSON válido no formato {\"intent\":\"...\"}.",
-    "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, booking, cancellation, unknown.",
+    "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, queue_status, booking, cancellation, unknown.",
+    "Perguntas sobre fila presencial, pessoas aguardando, tempo de espera, vez do cliente ou situação da fila são queue_status.",
     "Não confunda pergunta de preço com agendamento.",
     "Perguntas sobre abrir/fechar em determinado dia são opening_hours.",
     "Pedido para marcar, reservar ou consultar disponibilidade de horário é booking.",
@@ -74,7 +77,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     const payload = await response.json();
     const output = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "";
     const parsed = JSON.parse(output);
-    const allowed: Intent[] = ["greeting", "thanks", "opening_hours", "services", "prices", "location", "booking", "cancellation", "unknown"];
+    const allowed: Intent[] = ["greeting", "thanks", "opening_hours", "services", "prices", "location", "queue_status", "booking", "cancellation", "unknown"];
     if (parsed.intent === "unknown") return fallbackIntent(message);
     return allowed.includes(parsed.intent) ? parsed.intent : fallbackIntent(message);
   } catch (error) {
@@ -159,6 +162,40 @@ async function answerOpeningHours(admin: any, companyId: string, timezone: strin
       : "Não, " + dayPrefix.toLowerCase() + " estaremos fechados. " + label.charAt(0).toUpperCase() + label.slice(1) + " não temos atendimento.";
   }
   return "Nosso horário de funcionamento é:\n" + lines.join("\n");
+}
+
+async function answerQueueStatus(admin: any, companyId: string) {
+  const { data, error } = await admin.from("walk_in_queue")
+    .select("status,duration_minutes_snapshot,checked_in_at")
+    .eq("company_id", companyId)
+    .in("status", ["waiting", "called", "in_progress"])
+    .order("checked_in_at", { ascending: true });
+  if (error) throw error;
+
+  const entries = data ?? [];
+  const waiting = entries.filter((item: any) => item.status === "waiting");
+  const called = entries.filter((item: any) => item.status === "called");
+  const inProgress = entries.filter((item: any) => item.status === "in_progress");
+  const ahead = waiting.length;
+  const minutes = waiting.reduce((total: number, item: any) =>
+    total + Math.max(0, Number(item.duration_minutes_snapshot) || 0), 0);
+
+  if (!entries.length) {
+    return "No momento, não há clientes aguardando na fila. 😊 Você pode vir até a barbearia para receber atendimento.";
+  }
+
+  const parts = ["Neste momento, temos " + ahead + (ahead === 1 ? " pessoa aguardando" : " pessoas aguardando") + " na fila."];
+  if (called.length) parts.push(called.length + (called.length === 1 ? " já foi chamada" : " já foram chamadas") + ".");
+  if (inProgress.length) parts.push(inProgress.length + (inProgress.length === 1 ? " atendimento em andamento" : " atendimentos em andamento") + ".");
+  if (ahead > 0 && minutes > 0) {
+    const hours = Math.floor(minutes / 60);
+    const remaining = minutes % 60;
+    const estimate = hours > 0 ? hours + "h" + (remaining ? " " + remaining + "min" : "") : minutes + " minutos";
+    parts.push("Pela duração dos serviços registrados, a espera acumulada estimada para quem está aguardando é de aproximadamente " + estimate + ". Esse tempo pode variar.");
+  } else if (ahead === 0) {
+    parts.push("Não há pessoas aguardando para entrar; os atendimentos já chamados ou em andamento podem estar sendo finalizados.");
+  }
+  return parts.join(" ") + " 😊";
 }
 
 async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean) {
@@ -251,6 +288,12 @@ export async function handleNaturalLanguageMessage(
   }
 
   const intent = await classifyIntent(message, activeStep);
+  if (context.attendanceMode === 'queue' && intent === "queue_status") {
+    const queueReply = await answerQueueStatus(admin, companyId);
+    await sendReply(sessionId, fromPhone, queueReply);
+    return { handled: true, intent, activeStep: null, selectedRowId: null };
+  }
+
   if (context.attendanceMode === 'queue' && (intent === 'booking' || intent === 'cancellation')) {
     await sendReply(sessionId, fromPhone, 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.');
     return { handled: true, intent, activeStep: null, selectedRowId: null };
