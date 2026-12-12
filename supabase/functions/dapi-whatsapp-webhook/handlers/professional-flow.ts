@@ -47,18 +47,32 @@ function requestedPeriod(message: string, timeZone: string): AgendaPeriod | null
   let label = "de hoje";
   if (/\b(amanha)\b/.test(text)) {
     startDate = addDays(today, 1); endDate = addDays(startDate, 1); label = "de amanhã";
-  } else if (/\b(semana|esta semana|essa semana)\b/.test(text)) {
+  } else if (/\b(semana|esta semana|essa semana|proxima semana|semana que vem)\b/.test(text)) {
     const weekday = new Date(today + "T12:00:00.000Z").getUTCDay();
-    const offset = weekday === 0 ? -6 : 1 - weekday;
-    startDate = addDays(today, offset); endDate = addDays(startDate, 7); label = "desta semana";
+    const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+    const nextWeek = /proxima semana|semana que vem/.test(text);
+    startDate = addDays(today, mondayOffset + (nextWeek ? 7 : 0));
+    endDate = addDays(startDate, 7);
+    label = nextWeek ? "da próxima semana" : "desta semana";
+  } else if (/\b(proximos 7 dias|proximos sete dias)\b/.test(text)) {
+    startDate = today; endDate = addDays(today, 7); label = "dos próximos 7 dias";
   } else {
     const weekdays: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
     const found = Object.entries(weekdays).find(([name]) => new RegExp("\\b" + name + "(?:-feira)?\\b").test(text));
     const explicit = text.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{4}))?\b/);
-    if (explicit) {
-      const year = Number(explicit[3] ?? today.slice(0, 4));
-      const date = year + "-" + String(Number(explicit[2])).padStart(2, "0") + "-" + String(Number(explicit[1])).padStart(2, "0");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number(explicit[1]) < 1 || Number(explicit[1]) > 31 || Number(explicit[2]) < 1 || Number(explicit[2]) > 12) return null;
+    const dayOnly = text.match(/\bdia\s+(\d{1,2})\b/);
+    if (explicit || dayOnly) {
+      let year = Number(explicit?.[3] ?? today.slice(0, 4));
+      let month = Number(explicit?.[2] ?? today.slice(5, 7));
+      let day = Number(explicit?.[1] ?? dayOnly?.[1]);
+      let candidate = new Date(Date.UTC(year, month - 1, day));
+      if (!explicit && candidate < new Date(today + "T00:00:00.000Z")) {
+        month += 1;
+        if (month > 12) { month = 1; year += 1; }
+        candidate = new Date(Date.UTC(year, month - 1, day));
+      }
+      if (candidate.getUTCFullYear() !== year || candidate.getUTCMonth() !== month - 1 || candidate.getUTCDate() !== day) return null;
+      const date = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
       startDate = date; endDate = addDays(date, 1); label = "de " + dateLabel(date);
     } else if (found) {
       const current = new Date(today + "T12:00:00.000Z").getUTCDay();
