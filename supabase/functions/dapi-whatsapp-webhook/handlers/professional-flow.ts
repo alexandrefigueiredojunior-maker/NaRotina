@@ -170,7 +170,17 @@ async function showAppointmentMenu(context: WebhookContext, professional: any, p
     title: timeLabel(item.starts_at, timezone) + " " + String(names.get(item.client_id) || "Cliente").slice(0, 12),
     description: statusLabel(item.status),
   }));
-  await saveConversation(admin, companyId, phone, key, "professional_appointment", { ...state, selectedDate: date, appointmentIds: ids });
+  const page = Math.max(0, Number(state.appointmentPage ?? 0));
+  const start = page * 8;
+  const visible = appointments.slice(start, start + 8);
+  const rows: MenuRow[] = visible.map((item: any) => ({
+    rowId: "pro_appt_" + item.id,
+    title: timeLabel(item.starts_at, timezone) + " " + String(names.get(item.client_id) || "Cliente").slice(0, 12),
+    description: statusLabel(item.status),
+  }));
+  if (page > 0) rows.push({ rowId: "pro_appts_prev", title: "Anteriores" });
+  if (start + 8 < appointments.length) rows.push({ rowId: "pro_appts_next", title: "Próximos" });
+  await saveConversation(admin, companyId, phone, key, "professional_appointment", { ...state, selectedDate: date, appointmentIds: ids, appointmentPage: page });
   await sendList(sessionId, phone, professional.companyName, "Agendamentos de " + dateLabel(date, "UTC"), "Selecione o atendimento que deseja gerenciar.", "Agendamentos", rows);
 }
 async function showCancellationDates(context: WebhookContext, professional: any, phone: string, key: string, state: Record<string, any>) {
@@ -253,7 +263,7 @@ async function showEditSlots(context: WebhookContext, professional: any, phone: 
   }
   const rows: MenuRow[] = slots.slice(0, 8).map((slot: any, index: number) => ({ rowId: "pro_edit_slot_" + index, title: String(slot.label) }));
   if (slots.length > 8) rows.push({ rowId: "pro_edit_slots_next", title: "Próximos horários" });
-  await saveConversation(admin, companyId, phone, key, "professional_edit_slots", { ...state, selectedDate: date, slots, slotPage: 0, duration: item.duration_minutes_snapshot });
+  await saveConversation(admin, companyId, phone, key, "professional_edit_slots", { ...state, serviceId: item.service_id, selectedDate: date, slots, slotPage: 0, duration: item.duration_minutes_snapshot });
   await sendList(sessionId, phone, professional.companyName, "Escolha o novo horário", "Horários livres em " + dateLabel(date, "UTC") + ".", "Horários", rows);
 }
 async function handleSelection(context: WebhookContext, professional: any, phone: string, key: string, state: Record<string, any>, step: string, rowId: string) {
@@ -264,6 +274,10 @@ async function handleSelection(context: WebhookContext, professional: any, phone
       return showDateMenu(context, professional, phone, key, { ...state, page }, state.dates ?? [], "Escolha a data", "Selecione o dia que deseja consultar ou gerenciar.");
     }
     if (rowId.startsWith("pro_date_")) return showAppointmentMenu(context, professional, phone, key, rowId.slice(9), state);
+  }
+  if (step === "professional_appointment" && (rowId === "pro_appts_next" || rowId === "pro_appts_prev")) {
+    const page = Math.max(0, Number(state.appointmentPage ?? 0) + (rowId.endsWith("next") ? 1 : -1));
+    return showAppointmentMenu(context, professional, phone, key, String(state.selectedDate), { ...state, appointmentPage: page });
   }
   if (step === "professional_appointment" && rowId.startsWith("pro_appt_")) {
     const appointmentId = rowId.slice(9);
