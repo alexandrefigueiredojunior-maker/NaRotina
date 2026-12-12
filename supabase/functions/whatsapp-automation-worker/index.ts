@@ -4,7 +4,7 @@ type Job = {
   id: string;
   company_id: string;
   appointment_id: string;
-  message_type: "booking_confirmation" | "booking_confirmed" | "reminder" | "cancellation" | "professional_booking_confirmed" | "professional_cancellation";
+  message_type: "booking_confirmation" | "booking_confirmed" | "reminder" | "cancellation" | "professional_booking_confirmed" | "professional_cancellation" | "appointment_rescheduled";
   attempt_count: number;
 };
 
@@ -97,7 +97,8 @@ Deno.serve(async (req: Request) => {
           (job.message_type === "reminder" && (appointment.status === "confirmed" || appointment.whatsapp_confirmation_status === "not_required")) ||
           (job.message_type === "cancellation" && appointment.status === "cancelled") ||
           (job.message_type === "professional_booking_confirmed" && appointment.status === "confirmed") ||
-          (job.message_type === "professional_cancellation" && appointment.status === "cancelled");
+          (job.message_type === "professional_cancellation" && appointment.status === "cancelled") ||
+          (job.message_type === "appointment_rescheduled" && (appointment.status === "scheduled" || appointment.status === "confirmed"));
         if (!allowed) {
           await finish(admin, job.id, true);
           results.push({ id: job.id, status: "skipped" });
@@ -149,12 +150,14 @@ Deno.serve(async (req: Request) => {
           booking_confirmed: "templateBookingConfirmed",
           reminder: "templateReminder",
           cancellation: "templateCancellation",
+          appointment_rescheduled: "templateAppointmentRescheduled",
         };
         const fallbackTemplates: Record<string, string> = {
           templateBookingConfirmation: "Olá {{nome}}! Confirme seu horário na {{barbearia}} para {{data}} às {{hora}}, com {{profissional}} ({{servico}}). Responda SIM para confirmar ou NÃO para cancelar.",
           templateBookingConfirmed: "Olá {{nome}}! Seu horário na {{barbearia}} está confirmado para {{data}} às {{hora}}.",
           templateReminder: "Olá {{nome}}! Lembramos do seu horário na {{barbearia}} hoje às {{hora}} com {{profissional}}.",
           templateCancellation: "Olá {{nome}}! Seu agendamento na {{barbearia}} para {{data}} às {{hora}} foi cancelado.",
+          templateAppointmentRescheduled: "Olá {{nome}}! Seu agendamento na {{barbearia}} foi alterado. Seu novo horário é {{data}} às {{hora}}, com {{profissional}} ({{servico}}). Se precisar, fale conosco para mais informações.",
         };
         const templateKey = clientTemplateKeys[job.message_type];
         const template = isProfessionalMessage
