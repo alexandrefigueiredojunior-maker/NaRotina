@@ -194,7 +194,7 @@ export async function handleNaturalLanguageMessage(
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
   if (conversationError) throw conversationError;
-  const activeStep = conversation?.step ? String(conversation.step) : null;
+  const activeStep = context.attendanceMode === 'queue' ? null : conversation?.step ? String(conversation.step) : null;
   const state = (conversation?.context ?? {}) as Record<string, any>;
   const text = normalize(message);
 
@@ -250,6 +250,11 @@ export async function handleNaturalLanguageMessage(
   }
 
   const intent = await classifyIntent(message, activeStep);
+  if (context.attendanceMode === 'queue' && (intent === 'booking' || intent === 'cancellation')) {
+    await sendReply(sessionId, fromPhone, 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.');
+    return { handled: true, intent, activeStep: null, selectedRowId: null };
+  }
+
   if (intent === "booking" || activeStep === "name") {
     return { handled: false, intent: "booking", activeStep, selectedRowId: null };
   }
@@ -264,7 +269,7 @@ export async function handleNaturalLanguageMessage(
 
   let reply = "";
   if (intent === "greeting") {
-    reply = "Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.";
+    reply = context.attendanceMode === 'queue' ? "Olá! 😊 Que bom falar com você. Posso informar nossos serviços, valores, endereço, funcionamento e situação da fila." : "Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.";
   } else if (intent === "thanks") {
     reply = "Por nada! 😊 Se precisar de mais alguma coisa, é só chamar.";
   } else if (intent === "opening_hours") {
@@ -279,7 +284,7 @@ export async function handleNaturalLanguageMessage(
       ? "Estamos em " + address + (company?.phone ? ". Se precisar, nosso telefone é " + company.phone + "." : ".") + " 😊"
       : "Ainda não encontrei o endereço cadastrado. Posso pedir para a equipe te passar essa informação.";
   } else {
-    reply = "Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?";
+    reply = context.attendanceMode === 'queue' ? "Entendi! 😊 Posso te ajudar com informações da empresa, serviços, valores, endereço, funcionamento ou consulta da fila." : "Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?";
   }
 
   if (activeStep) {
