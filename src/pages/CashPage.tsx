@@ -53,7 +53,11 @@ export function CashPage() {
   const [walkInMethod, setWalkInMethod] = useState<PaymentMethod>('pix');
   const [savingWalkInPayment, setSavingWalkInPayment] = useState(false);
 
-  const refreshWalkInPending = async () => { try { setWalkInPending(await walkInQueueService.listPendingPayments(currentUser.companyId)); } catch (error) { setFeedback(error instanceof Error ? error.message : 'Falha ao carregar recebimentos presenciais.'); } };\n\n  useEffect(() => { void refreshWalkInPending(); }, [currentUser.companyId]);\n\n  const pendingConference = useMemo(
+  const refreshWalkInPending = async () => { try { setWalkInPending(await walkInQueueService.listPendingPayments(currentUser.companyId)); } catch (error) { setFeedback(error instanceof Error ? error.message : 'Falha ao carregar recebimentos presenciais.'); } };
+
+  useEffect(() => { void refreshWalkInPending(); }, [currentUser.companyId]);
+
+  const pendingConference = useMemo(
     () =>
       appointments.filter(
         (apt) => apt.status === 'concluido' && !apt.cashRecorded
