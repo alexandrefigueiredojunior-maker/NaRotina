@@ -2,6 +2,7 @@ import type { EventResult, WebhookContext } from "./router.ts";
 import { clearBookingConversation, handleBookingFlow } from "./booking-flow.ts";
 import { handleNaturalLanguageMessage } from "./natural-language.ts";
 import { handleCancellationFlow } from "./cancellation-flow.ts";
+import { handleProfessionalMessage } from "./professional-flow.ts";
 
 function normalizePhone(value: string) {
   let digits = value.replace(/\D/g, "");
@@ -156,7 +157,14 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
 
 
   let confirmationResult = "not-applicable";
-  if (event === "messages.received" && !fromMe && !isGroup) {
+  let professionalMatched = false;
+  if (event === "messages.received" && !fromMe && !isGroup && fromPhone) {
+    const professionalResult = await handleProfessionalMessage(context, fromPhone, messageText);
+    professionalMatched = professionalResult.matched;
+    if (professionalMatched) confirmationResult = "professional:" + professionalResult.result;
+  }
+
+  if (event === "messages.received" && !fromMe && !isGroup && !professionalMatched) {
     const selectedRowId = extractSelectedRowId(data);
     if (selectedRowId) {
       confirmationResult = selectedRowId.startsWith("cancel_")
