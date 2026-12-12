@@ -1,7 +1,7 @@
 import type { WebhookContext } from "./router.ts";
 
 function normalizePhone(value: string) {
-  let digits = value.replace(/\\D/g, "");
+  let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.startsWith("55")) digits = digits.slice(2);
   if (digits.length === 11 && digits[2] === "9") digits = digits.slice(0, 2) + digits.slice(3);
@@ -11,11 +11,11 @@ function normalizePhone(value: string) {
 async function sendText(sessionId: string, to: string, text: string) {
   const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
   if (!apiKey) throw new Error("DAPI_API_KEY não configurada.");
-  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
   const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
     method: "POST",
     headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sessionId, to: to.replace(/\\D/g, ""), text }),
+    body: JSON.stringify({ sessionId, to: to.replace(/\D/g, ""), text }),
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) throw new Error("Falha ao enviar resposta de cancelamento pela D-API.");
@@ -29,13 +29,13 @@ async function sendList(
 ) {
   const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
   if (!apiKey) throw new Error("DAPI_API_KEY não configurada.");
-  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
   const response = await fetch(baseUrl + "/api/v1/interactive/send/list", {
     method: "POST",
     headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       sessionId,
-      to: to.replace(/\\D/g, ""),
+      to: to.replace(/\D/g, ""),
       title: "Cancelar agendamento",
       description: "Selecione qual agendamento deseja cancelar. Nenhum horário será cancelado antes da sua escolha.",
       buttonText: "Ver agendamentos",
@@ -60,7 +60,7 @@ async function sendList(
 
 async function findClientIds(admin: any, companyId: string, fromPhone: string) {
   const phone = normalizePhone(fromPhone);
-  if (!/^\\d{10}$/.test(phone)) return [];
+  if (!/^\d{10}$/.test(phone)) return [];
   const { data, error } = await admin.from("clients").select("id,phone").eq("company_id", companyId);
   if (error) throw error;
   return (data ?? [])
@@ -154,7 +154,7 @@ async function showAppointments(
 
   const ids = appointments.map((item: any) => item.id);
   const key = normalizePhone(fromPhone);
-  const pageSize = 9;
+  const pageSize = 8;
   const pageCount = Math.max(1, Math.ceil(appointments.length / pageSize));
   const safePage = Math.max(0, Math.min(page, pageCount - 1));
   const visible = appointments.slice(safePage * pageSize, (safePage + 1) * pageSize);
@@ -263,7 +263,7 @@ export async function handleCancellationFlow(
   }
 
   if (state && conversation?.step === "cancellation" && messageText) {
-    const text = messageText.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    const text = messageText.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (/cancel|desmar|nao vou|não poderei|nao poderei/.test(text)) {
       return await showAppointments(context, fromPhone, clientIds, state.appointmentIds, state.page ?? 0);
     }
