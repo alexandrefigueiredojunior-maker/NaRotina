@@ -73,6 +73,7 @@ export const INITIAL_SETTINGS: CompanySettings = {
     cityState: 'São Paulo, SP',
     cnpj: '38.412.905/0001-74',
     timezone: 'America/Sao_Paulo',
+    attendanceMode: 'appointment',
   },
   openingHours: DEFAULT_WEEK_SCHEDULE,
   bookingRules: {
