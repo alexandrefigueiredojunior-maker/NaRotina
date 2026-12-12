@@ -228,22 +228,26 @@ async function showEditDates(context: WebhookContext, professional: any, phone: 
   const { data: settings, error: settingsError } = await admin.from("company_settings").select("max_booking_days_ahead").eq("company_id", companyId).maybeSingle();
   if (settingsError) throw settingsError;
   const maxDays = Math.min(90, Math.max(7, Number(settings?.max_booking_days_ahead ?? 60)));
-  const { data: professionalHours, error: hoursError } = await admin.from("professional_hours")
-    .select("weekday,is_working").eq("company_id", companyId).eq("professional_id", professional.id).eq("is_working", true);
+  const { data: configuredShifts, error: shiftsError } = await admin.from("professional_work_shifts")
+    .select("weekday").eq("company_id", companyId).eq("professional_id", professional.id);
+  if (shiftsError) throw shiftsError;
+  const { data: professionalHours, error: hoursError } = configuredShifts?.length
+    ? { data: [], error: null }
+    : await admin.from("professional_hours")
+      .select("weekday,is_working").eq("company_id", companyId).eq("professional_id", professional.id).eq("is_working", true);
   if (hoursError) throw hoursError;
-  const { data: businessHours, error: businessError } = await admin.from("business_hours")
-    .select("weekday,is_open").eq("company_id", companyId).eq("is_open", true);
-  if (businessError) throw businessError;
-  const weekdays = new Set((professionalHours ?? []).map((item: any) => Number(item.weekday)));
-  const businessDays = new Set((businessHours ?? []).map((item: any) => Number(item.weekday)));
+  const weekdays = new Set([
+    ...(configuredShifts ?? []).map((item: any) => Number(item.weekday)),
+    ...(professionalHours ?? []).map((item: any) => Number(item.weekday)),
+  ]);
   const dates: string[] = [];
   for (let offset = 0; offset <= maxDays; offset++) {
     const date = addDays(today, offset);
     const weekday = new Date(date + "T12:00:00.000Z").getUTCDay();
-    if (weekdays.has(weekday) && businessDays.has(weekday)) dates.push(date);
+    if (weekdays.has(weekday)) dates.push(date);
   }
   if (!dates.length) {
-    await sendText(sessionId, phone, "Não encontrei dias de funcionamento disponíveis para reagendar.");
+    await sendText(sessionId, phone, "Não encontrei dias de trabalho disponíveis na sua grade para reagendar.");
     return;
   }
   const nextState = { ...state, step: "professional_edit_dates", page: 0, dates };

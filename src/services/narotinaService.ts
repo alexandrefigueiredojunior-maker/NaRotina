@@ -1,4 +1,4 @@
-import { Company, CompanySettings, Appointment, CashEntry, CommissionEntry, CommissionPayout, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, WorkScheduleDay } from '../types/domain';
+import { Company, CompanySettings, Appointment, CashEntry, CommissionEntry, CommissionPayout, Client, PaymentSplit, ServiceItem, TeamMember, UserProfile, ProfessionalWorkScheduleDay } from '../types/domain';
 import { INITIAL_SETTINGS } from '../data/demoData';
 import { supabase } from './supabaseClient';
 
@@ -114,13 +114,17 @@ function dateTimeToIsoInZone(date: string, time: string, timezone: string) {
   return new Date(candidate).toISOString();
 }
 
-function defaultWorkSchedule(): WorkScheduleDay[] {
-  return WEEKDAYS.map((day) => ({
-    ...day,
-    active: day.dayIndex !== 0,
-    startTime: day.dayIndex === 0 ? '' : '09:00',
-    endTime: day.dayIndex === 0 ? '' : '20:00',
-  }));
+function defaultWorkSchedule(): ProfessionalWorkScheduleDay[] {
+  return WEEKDAYS.map((day) => {
+    const shifts = day.dayIndex === 0 ? [] : [{ startTime: '09:00', endTime: '20:00' }];
+    return {
+      ...day,
+      active: shifts.length > 0,
+      startTime: shifts[0]?.startTime ?? '',
+      endTime: shifts[shifts.length - 1]?.endTime ?? '',
+      shifts,
+    };
+  });
 }
 
 export const narotinaService = {
@@ -182,31 +186,43 @@ export const narotinaService = {
     }
 
     const memberUserIds = memberships.map((member: any) => member.user_id);
-    const [profilesResult, hoursResult] = await Promise.all([
+    const [profilesResult, hoursResult, professionalShiftsResult] = await Promise.all([
       memberUserIds.length
         ? client.from('profiles').select('id, full_name, phone').in('id', memberUserIds)
         : Promise.resolve({ data: [], error: null } as any),
       client.from('professional_hours').select('*').eq('company_id', companyId),
+      client.from('professional_work_shifts').select('*').eq('company_id', companyId).order('starts_at'),
     ]);
     if (profilesResult.error) throw profilesResult.error;
     if (hoursResult.error) throw hoursResult.error;
+    if (professionalShiftsResult.error) throw professionalShiftsResult.error;
 
     const profileById = new Map((profilesResult.data ?? []).map((profile: any) => [profile.id, profile]));
     const links = linksResult.data ?? [];
     const hours = hoursResult.data ?? [];
+    const professionalShifts = professionalShiftsResult.data ?? [];
 
     const team: TeamMember[] = professionals.map((row: any) => {
       const membership = memberships.find((member: any) => member.id === row.member_id);
       const profile: any = membership ? profileById.get(membership.user_id) : null;
       const memberHours = hours.filter((hour: any) => hour.professional_id === row.id);
-      const workSchedule = memberHours.length
+      const memberShifts = professionalShifts.filter((shift: any) => shift.professional_id === row.id);
+      const scheduleRows = memberShifts.length ? memberShifts : memberHours;
+      const workSchedule = scheduleRows.length
         ? WEEKDAYS.map((day) => {
-            const hour = memberHours.find((item: any) => item.weekday === day.dayIndex);
+            const shifts = scheduleRows
+              .filter((item: any) => item.weekday === day.dayIndex && (item.is_working === undefined || item.is_working) && item.starts_at && item.ends_at)
+              .sort((a: any, b: any) => String(a.starts_at).localeCompare(String(b.starts_at)))
+              .map((item: any) => ({
+                startTime: String(item.starts_at).slice(0, 5),
+                endTime: String(item.ends_at).slice(0, 5),
+              }));
             return {
               ...day,
-              active: hour?.is_working ?? false,
-              startTime: String(hour?.starts_at ?? '09:00').slice(0, 5),
-              endTime: String(hour?.ends_at ?? '20:00').slice(0, 5),
+              active: shifts.length > 0,
+              startTime: shifts[0]?.startTime ?? '',
+              endTime: shifts[shifts.length - 1]?.endTime ?? '',
+              shifts,
             };
           })
         : defaultWorkSchedule();
@@ -519,20 +535,48 @@ export const narotinaService = {
       if (error) throw error;
     }
 
-    // Mantém os sete dias sincronizados sem apagar horários válidos antes de gravar.
-    // Dias não trabalhados precisam ter horários NULL para respeitar a constraint do banco.
-    const { error: hoursError } = await client.from('professional_hours').upsert(
-      member.workSchedule.map((day) => ({
+    // A nova tabela guarda todos os turnos. A tabela antiga recebe o primeiro turno
+    // de cada dia para manter compatibilidade com versões anteriores do aplicativo.
+    const shiftRows = member.workSchedule.flatMap((day) =>
+      (day.shifts ?? (day.active && day.startTime && day.endTime
+        ? [{ startTime: day.startTime, endTime: day.endTime }]
+        : [])).map((shift) => ({
+          company_id: companyId,
+          professional_id: professionalId,
+          weekday: day.dayIndex,
+          starts_at: shift.startTime,
+          ends_at: shift.endTime,
+        }))
+    );
+
+    const { error: deleteShiftsError } = await client.from('professional_work_shifts')
+      .delete().eq('company_id', companyId).eq('professional_id', professionalId);
+    if (deleteShiftsError) throw deleteShiftsError;
+
+    if (shiftRows.length) {
+      const { error: shiftsError } = await client.from('professional_work_shifts').insert(shiftRows);
+      if (shiftsError) throw shiftsError;
+    }
+
+    const legacyRows = member.workSchedule.map((day) => {
+      const firstShift = (day.shifts ?? [])[0] ?? (day.active && day.startTime && day.endTime
+        ? { startTime: day.startTime, endTime: day.endTime }
+        : null);
+      return {
         company_id: companyId,
         professional_id: professionalId,
         weekday: day.dayIndex,
-        is_working: day.active,
-        starts_at: day.active ? day.startTime : null,
-        ends_at: day.active ? day.endTime : null,
-      })),
-      { onConflict: 'professional_id,weekday' }
+        is_working: Boolean(firstShift),
+        starts_at: firstShift?.startTime ?? null,
+        ends_at: firstShift?.endTime ?? null,
+        break_starts_at: null,
+        break_ends_at: null,
+      };
+    });
+    const { error: legacyHoursError } = await client.from('professional_hours').upsert(
+      legacyRows, { onConflict: 'professional_id,weekday' }
     );
-    if (hoursError) throw hoursError;
+    if (legacyHoursError) throw legacyHoursError;
   },
 
   async setTeamMemberActive(companyId: string, professionalId: string, active: boolean): Promise<void> {
