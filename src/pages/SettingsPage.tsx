@@ -18,6 +18,7 @@ type SettingsTab =
   | 'hours'
   | 'team'
   | 'booking'
+  | 'attendance'
   | 'whatsapp'
   | 'system';
 
@@ -40,6 +41,7 @@ const TABS: {
   { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
   { id: 'team', label: 'Equipe e permissões', icon: Shield },
   { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
+  { id: 'attendance', label: 'Modo de atendimento', icon: SlidersHorizontal },
   { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
   { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
 ];
@@ -464,6 +466,26 @@ export function SettingsPage() {
                   <span>Exigir telefone do cliente para confirmar agendamento</span>
                 </label>
               </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'attendance' ? (
+            <div className="space-y-5">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Modo de atendimento</h2>
+                <p className="text-xs text-zinc-500">Escolha como sua empresa organiza os atendimentos. Essa configuração também define o comportamento do robô no WhatsApp.</p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => setDraft((prev) => ({ ...prev, company: { ...prev.company, attendanceMode: 'appointment' } }))} aria-pressed={draft.company.attendanceMode === 'appointment'} className={`rounded-xl border p-4 text-left transition-colors ${draft.company.attendanceMode === 'appointment' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-400'}`}>
+                  <span className="block text-sm font-semibold text-zinc-900">Por agendamento</span>
+                  <span className="mt-1 block text-xs leading-5 text-zinc-600">Organize horários, reservas, confirmações e cancelamentos. O WhatsApp poderá conduzir o cliente pelo fluxo de agendamento.</span>
+                </button>
+                <button type="button" onClick={() => setDraft((prev) => ({ ...prev, company: { ...prev.company, attendanceMode: 'queue' } }))} aria-pressed={draft.company.attendanceMode === 'queue'} className={`rounded-xl border p-4 text-left transition-colors ${draft.company.attendanceMode === 'queue' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-400'}`}>
+                  <span className="block text-sm font-semibold text-zinc-900">Por fila presencial</span>
+                  <span className="mt-1 block text-xs leading-5 text-zinc-600">Atenda por ordem de chegada. O WhatsApp informa sobre a empresa, serviços, preços e funcionamento, além de permitir consulta da fila — sem criar agendamentos.</span>
+                </button>
+              </div>
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">A alteração será aplicada ao robô do WhatsApp após salvar as configurações. Os agendamentos existentes não serão apagados.</p>
             </div>
           ) : null}
 
