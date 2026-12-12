@@ -365,6 +365,7 @@ async function showBookingConfirmation(
     [
       { rowId: "booking_confirm", title: "Confirmar agendamento" },
       { rowId: "booking_change_time", title: "Escolher outro horário" },
+      { rowId: "booking_change_professional", title: "Trocar profissional" },
       { rowId: "booking_change_service", title: "Trocar serviço" },
       { rowId: "booking_cancel", title: "Cancelar" },
     ],
@@ -486,6 +487,11 @@ export async function handleBookingFlow(
     else if (selectedRowId === "pro_any") {
       state.professionalName = "qualquer profissional";
       state.professionalIds = state.professionalIds ?? [];
+      state.professionalName = "qualquer profissional";
+      state.selectedDate = undefined;
+      state.selectedSlot = undefined;
+      state.slots = undefined;
+      state.slotPage = 0;
       state.dateOffset = 0;
       await showDates(admin, sessionId, fromPhone, company, state);
       return "booking-any-professional";
@@ -504,6 +510,10 @@ export async function handleBookingFlow(
       }
       state.professionalIds = [professional.id];
       state.professionalName = professional.display_name;
+      state.selectedDate = undefined;
+      state.selectedSlot = undefined;
+      state.slots = undefined;
+      state.slotPage = 0;
       state.dateOffset = 0;
       await showDates(admin, sessionId, fromPhone, company, state);
       return "booking-professional-selected";
@@ -572,8 +582,24 @@ export async function handleBookingFlow(
     }
     if (selectedRowId === "booking_change_service") {
       state.servicePage = 0;
+      state.professionalIds = undefined;
+      state.professionalName = undefined;
+      state.selectedDate = undefined;
+      state.selectedSlot = undefined;
+      state.slots = undefined;
+      state.slotPage = 0;
       await showServices(admin, sessionId, fromPhone, company, state);
       return "booking-change-service";
+    }
+    if (selectedRowId === "booking_change_professional") {
+      state.professionalPage = 0;
+      state.selectedDate = undefined;
+      state.selectedSlot = undefined;
+      state.slots = undefined;
+      state.slotPage = 0;
+      state.dateOffset = 0;
+      await showProfessionals(admin, sessionId, fromPhone, company, state);
+      return "booking-change-professional";
     }
     if (selectedRowId === "booking_change_time") {
       state.slotPage = 0;
