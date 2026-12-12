@@ -83,7 +83,7 @@ export function TeamPage() {
     setServiceIds((prev) => prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]);
   };
 
-  const updateDay = (dayIndex: number, updater: (day: ProfessionalWorkScheduleDay) => WorkScheduleDay) => {
+  const updateDay = (dayIndex: number, updater: (day: ProfessionalWorkScheduleDay) => ProfessionalWorkScheduleDay) => {
     setWorkSchedule((prev) => prev.map((day) => day.dayIndex === dayIndex ? updater(day) : day));
     setScheduleError('');
   };
