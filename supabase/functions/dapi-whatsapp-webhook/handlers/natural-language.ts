@@ -32,7 +32,7 @@ function fallbackIntent(message: string): Intent {
   if (/\b(abrir|abre|abrem|atende|atendem|aberto|aberta|funciona|funcionamento|fecha|fecham|horario de funcionamento)\b/.test(text)) return "opening_hours";
   if (/\b(agendar|agendamento|marcar|marca um horario|quero cortar|quero fazer|tem horario|disponibilidade)\b/.test(text)) return "booking";
   if (/\b(obrigad[oa]|valeu|agradeco|agradecido)\b/.test(text)) return "thanks";
-  if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)(\\b|[!.?, ]|$)/.test(text)) return "greeting";
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)(\b|[!.?, ]|$)/.test(text)) return "greeting";
   return "unknown";
 }
 
@@ -218,7 +218,7 @@ export async function handleNaturalLanguageMessage(
     }
   }
   if (activeStep === "slot" && Array.isArray(state.slots)) {
-    const time = text.match(/(?:^|\\D)([01]?\\d|2[0-3])[:h]([0-5]\\d)(?:\\D|$)/);
+    const time = text.match(/(?:^|\D)([01]?\d|2[0-3])[:h]([0-5]\d)(?:\D|$)/);
     if (time) {
       const wanted = String(time[1]).padStart(2, "0") + ":" + time[2];
       const index = state.slots.findIndex((slot: any) => String(slot.label).slice(0, 5) === wanted);
