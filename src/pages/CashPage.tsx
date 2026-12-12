@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Lock, Plus, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TODAY_ISO } from '../data/demoData';
-import { Appointment, CashEntryType, PaymentMethod, PaymentSplit } from '../types/domain';
+import { Appointment, CashEntryType, CommissionEntry, PaymentMethod, PaymentSplit } from '../types/domain';
 import {
   formatCurrencyBRL,
   formatDateTimeBR,
@@ -11,6 +11,7 @@ import {
 } from '../utils/formatters';
 import { EmptyState } from '../components/ui/StateViews';
 import { Modal } from '../components/ui/Modal';
+import { walkInQueueService } from '../services/walkInQueueService';
 
 export function CashPage() {
   const {
@@ -46,6 +47,15 @@ export function CashPage() {
   const [commissionNotes, setCommissionNotes] = useState('');
   const [isSavingCommission, setIsSavingCommission] = useState(false);
   const [commissionFeedback, setCommissionFeedback] = useState<string | null>(null);
+  const [walkInPending, setWalkInPending] = useState<any[]>([]);
+  const [walkInTarget, setWalkInTarget] = useState<any | null>(null);
+  const [walkInAmount, setWalkInAmount] = useState('');
+  const [walkInMethod, setWalkInMethod] = useState<PaymentMethod>('pix');
+  const [savingWalkInPayment, setSavingWalkInPayment] = useState(false);
+
+  const refreshWalkInPending = async () => { try { setWalkInPending(await walkInQueueService.listPendingPayments(currentUser.companyId)); } catch (error) { setFeedback(error instanceof Error ? error.message : 'Falha ao carregar recebimentos presenciais.'); } };
+
+  useEffect(() => { void refreshWalkInPending(); }, [currentUser.companyId]);
 
   const pendingConference = useMemo(
     () =>
@@ -171,6 +181,14 @@ export function CashPage() {
     setPaymentSplits((prev) => prev.map((item, i) => i === index ? { ...item, ...patch } : item));
   };
 
+  const submitWalkInPayment = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!walkInTarget) return; const value=Number(walkInAmount);
+    if (!Number.isFinite(value)||value<=0||value-walkInTarget.remaining_amount>0.009) { setFeedback('Informe um valor válido, até o saldo pendente.'); return; }
+    setSavingWalkInPayment(true); setFeedback(null);
+    try { const methods:Record<PaymentMethod,string>={dinheiro:'cash',pix:'pix',cartao_debito:'debit_card',cartao_credito:'credit_card',transferencia:'bank_transfer',outro:'other'}; await walkInQueueService.recordPayments(currentUser.companyId,walkInTarget.id,[{amount:value,method:methods[walkInMethod] as any}]); setWalkInTarget(null); await refreshWalkInPending(); }
+    catch(error){setFeedback(error instanceof Error?error.message:'Não foi possível registrar o recebimento presencial.');} finally{setSavingWalkInPayment(false);}
+  };
+
   const submitAppointmentPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentAppointment) return;
@@ -267,6 +285,11 @@ export function CashPage() {
             {filteredEntries.filter((e) => e.type === 'saida').length} lançamentos de saída
           </p>
         </div>
+      </section>
+
+      <section className="rounded-lg border border-amber-200 bg-amber-50/40 p-5 space-y-3">
+        <div><h2 className="text-sm font-semibold text-zinc-900">Fila presencial aguardando recebimento ({walkInPending.length})</h2><p className="text-xs text-zinc-600">Atendimentos já concluídos. Registre o pagamento agora ou quando o cliente pagar.</p></div>
+        {walkInPending.length ? <div className="divide-y divide-amber-200/60">{walkInPending.map((item:any)=><div key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium text-zinc-900">{item.customer_name_snapshot} · {item.service_name_snapshot}</p><p className="text-xs text-zinc-600">Total {formatCurrencyBRL(Number(item.price_snapshot))} · Recebido {formatCurrencyBRL(item.paid_amount)} · Falta {formatCurrencyBRL(item.remaining_amount)}</p></div><button type="button" onClick={()=>{setWalkInTarget(item);setWalkInAmount(Number(item.remaining_amount).toFixed(2));setWalkInMethod('pix');setFeedback(null);}} className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white">Registrar recebimento</button></div>)}</div> : <p className="text-sm text-zinc-500">Nenhum atendimento presencial aguardando recebimento.</p>}
       </section>
 
       {/* Atendimentos concluídos aguardando conferência no caixa */}
