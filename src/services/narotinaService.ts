@@ -144,7 +144,7 @@ export const narotinaService = {
       client.from('company_members').select('id, user_id, role, is_active').eq('company_id', companyId),
       client.from('professionals').select('*').eq('company_id', companyId).order('created_at'),
       client.from('business_hours').select('*').eq('company_id', companyId),
-      client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone').eq('id', companyId).single(),
+      client.from('companies').select('id, name, legal_name, phone, email, cnpj, address, city_state, timezone, attendance_mode').eq('id', companyId).single(),
       client.from('appointments').select('*').eq('company_id', companyId).order('starts_at', { ascending: true }),
       client.from('appointment_items').select('*').eq('company_id', companyId),
       canViewFinancialData ? client.from('cash_entries').select('*').eq('company_id', companyId).order('occurred_at', { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
@@ -283,6 +283,7 @@ export const narotinaService = {
         address: companyResult.data.address || '',
         cityState: companyResult.data.city_state || '',
         timezone: companyResult.data.timezone || company.timezone,
+        attendanceMode: companyResult.data.attendance_mode === 'queue' ? 'queue' : 'appointment',
       },
       openingHours: businessHoursResult.data?.length
         ? WEEKDAYS.map((day) => {
@@ -441,6 +442,7 @@ export const narotinaService = {
       cnpj: settings.company.cnpj.trim() || null,
       address: settings.company.address.trim() || null,
       city_state: settings.company.cityState.trim() || null,
+      attendance_mode: settings.company.attendanceMode,
     }).eq('id', companyId);
     if (companyError) throw companyError;
 
