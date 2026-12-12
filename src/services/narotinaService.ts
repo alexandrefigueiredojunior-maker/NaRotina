@@ -186,27 +186,32 @@ export const narotinaService = {
     }
 
     const memberUserIds = memberships.map((member: any) => member.user_id);
-    const [profilesResult, hoursResult] = await Promise.all([
+    const [profilesResult, hoursResult, professionalShiftsResult] = await Promise.all([
       memberUserIds.length
         ? client.from('profiles').select('id, full_name, phone').in('id', memberUserIds)
         : Promise.resolve({ data: [], error: null } as any),
       client.from('professional_hours').select('*').eq('company_id', companyId),
+      client.from('professional_work_shifts').select('*').eq('company_id', companyId).order('starts_at'),
     ]);
     if (profilesResult.error) throw profilesResult.error;
     if (hoursResult.error) throw hoursResult.error;
+    if (professionalShiftsResult.error) throw professionalShiftsResult.error;
 
     const profileById = new Map((profilesResult.data ?? []).map((profile: any) => [profile.id, profile]));
     const links = linksResult.data ?? [];
     const hours = hoursResult.data ?? [];
+    const professionalShifts = professionalShiftsResult.data ?? [];
 
     const team: TeamMember[] = professionals.map((row: any) => {
       const membership = memberships.find((member: any) => member.id === row.member_id);
       const profile: any = membership ? profileById.get(membership.user_id) : null;
       const memberHours = hours.filter((hour: any) => hour.professional_id === row.id);
-      const workSchedule = memberHours.length
+      const memberShifts = professionalShifts.filter((shift: any) => shift.professional_id === row.id);
+      const scheduleRows = memberShifts.length ? memberShifts : memberHours;
+      const workSchedule = scheduleRows.length
         ? WEEKDAYS.map((day) => {
-            const shifts = memberHours
-              .filter((item: any) => item.weekday === day.dayIndex && item.is_working && item.starts_at && item.ends_at)
+            const shifts = scheduleRows
+              .filter((item: any) => item.weekday === day.dayIndex && (item.is_working === undefined || item.is_working) && item.starts_at && item.ends_at)
               .sort((a: any, b: any) => String(a.starts_at).localeCompare(String(b.starts_at)))
               .map((item: any) => ({
                 startTime: String(item.starts_at).slice(0, 5),
@@ -530,11 +535,8 @@ export const narotinaService = {
       if (error) throw error;
     }
 
-    // Cada intervalo é armazenado como um registro independente do dia.
-    const { error: deleteHoursError } = await client.from('professional_hours')
-      .delete().eq('company_id', companyId).eq('professional_id', professionalId);
-    if (deleteHoursError) throw deleteHoursError;
-
+    // A nova tabela guarda todos os turnos. A tabela antiga recebe o primeiro turno
+    // de cada dia para manter compatibilidade com versões anteriores do aplicativo.
     const shiftRows = member.workSchedule.flatMap((day) =>
       (day.shifts ?? (day.active && day.startTime && day.endTime
         ? [{ startTime: day.startTime, endTime: day.endTime }]
@@ -542,17 +544,39 @@ export const narotinaService = {
           company_id: companyId,
           professional_id: professionalId,
           weekday: day.dayIndex,
-          is_working: true,
           starts_at: shift.startTime,
           ends_at: shift.endTime,
-          break_starts_at: null,
-          break_ends_at: null,
         }))
     );
+
+    const { error: deleteShiftsError } = await client.from('professional_work_shifts')
+      .delete().eq('company_id', companyId).eq('professional_id', professionalId);
+    if (deleteShiftsError) throw deleteShiftsError;
+
     if (shiftRows.length) {
-      const { error: hoursError } = await client.from('professional_hours').insert(shiftRows);
-      if (hoursError) throw hoursError;
+      const { error: shiftsError } = await client.from('professional_work_shifts').insert(shiftRows);
+      if (shiftsError) throw shiftsError;
     }
+
+    const legacyRows = member.workSchedule.map((day) => {
+      const firstShift = (day.shifts ?? [])[0] ?? (day.active && day.startTime && day.endTime
+        ? { startTime: day.startTime, endTime: day.endTime }
+        : null);
+      return {
+        company_id: companyId,
+        professional_id: professionalId,
+        weekday: day.dayIndex,
+        is_working: Boolean(firstShift),
+        starts_at: firstShift?.startTime ?? null,
+        ends_at: firstShift?.endTime ?? null,
+        break_starts_at: null,
+        break_ends_at: null,
+      };
+    });
+    const { error: legacyHoursError } = await client.from('professional_hours').upsert(
+      legacyRows, { onConflict: 'professional_id,weekday' }
+    );
+    if (legacyHoursError) throw legacyHoursError;
   },
 
   async setTeamMemberActive(companyId: string, professionalId: string, active: boolean): Promise<void> {
