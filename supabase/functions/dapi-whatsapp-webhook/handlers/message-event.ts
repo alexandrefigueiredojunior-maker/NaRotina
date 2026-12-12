@@ -151,6 +151,7 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
     ? from.jid
     : typeof key.remoteJid === "string" ? key.remoteJid : "";
   const messageText = extractText(data);
+  const selectedRowId = extractSelectedRowId(data);
   const fromMe = data.fromMe === true || key.fromMe === true;
   const isGroup = data.is_group === true || jid.endsWith("@g.us");
   const fromPhone = jid.split("@")[0] || null;
@@ -159,13 +160,12 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   let confirmationResult = "not-applicable";
   let professionalMatched = false;
   if (event === "messages.received" && !fromMe && !isGroup && fromPhone) {
-    const professionalResult = await handleProfessionalMessage(context, fromPhone, messageText);
+    const professionalResult = await handleProfessionalMessage(context, fromPhone, messageText, selectedRowId);
     professionalMatched = professionalResult.matched;
     if (professionalMatched) confirmationResult = "professional:" + professionalResult.result;
   }
 
   if (event === "messages.received" && !fromMe && !isGroup && !professionalMatched) {
-    const selectedRowId = extractSelectedRowId(data);
     if (selectedRowId) {
       confirmationResult = selectedRowId.startsWith("cancel_")
         ? await handleCancellationFlow(context, fromPhone, null, selectedRowId) ?? "cancellation-choice-ignored"
