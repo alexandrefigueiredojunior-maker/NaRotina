@@ -197,6 +197,14 @@ export async function handleNaturalLanguageMessage(
   const state = (conversation?.context ?? {}) as Record<string, any>;
   const text = normalize(message);
 
+  // SIM/NÃO são respostas transacionais: só pertencem ao fluxo guiado
+  // quando há uma conversa aguardando a confirmação do novo agendamento.
+  // Fora dessa etapa, deixe processConfirmationReply tratar a confirmação
+  // de um agendamento já registrado, sem enviar uma resposta genérica do Gemini.
+  if ((text === "sim" || text === "nao") && activeStep !== "confirm") {
+    return { handled: false, intent: "unknown", activeStep, selectedRowId: null };
+  }
+
   if (activeStep === "service") {
     const { data: services, error } = await admin.from("services").select("id,name")
       .eq("company_id", companyId).eq("is_active", true);
