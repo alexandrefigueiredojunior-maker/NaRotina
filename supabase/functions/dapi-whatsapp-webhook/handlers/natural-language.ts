@@ -266,7 +266,12 @@ async function answerServices(admin: any, companyId: string, currency: string, i
     .order("display_order", { ascending: true })
     .limit(15);
   if (error) throw error;
-  if (!data?.length) return "No momento não encontrei serviços ativos cadastrados. Posso pedir para a equipe te ajudar.";
+  if (!data?.length) {
+    const emptyList = "No momento não encontrei serviços ativos cadastrados. Posso pedir para a equipe te ajudar.";
+    return customTemplate?.trim()
+      ? renderBotTemplate(customTemplate, { ...templateValues, lista_servicos: emptyList })
+      : emptyList;
+  }
   const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "BRL";
   const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: safeCurrency });
   const lines = data.map((service: any) => {
