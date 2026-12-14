@@ -94,6 +94,10 @@ export const INITIAL_SETTINGS: CompanySettings = {
     templateWaitlistAvailable: 'Olá {{nome}}! O horário que você aguardava na {{barbearia}} ficou disponível: {{data}} às {{hora}}. Acesse {{link_agendamento}} para solicitar o horário.',
     templateBookingConfirmed: 'Olá {{nome}}! Seu agendamento na {{barbearia}} está confirmado para {{data}}, às {{hora}}, com {{profissional}}. Até lá!',
     templateCancellation: 'Olá {{nome}}! Seu agendamento na {{barbearia}} para {{data}} às {{hora}} foi cancelado. Se precisar, fale conosco para escolher outro horário.',
+    templateBotGreeting: 'Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.',
+    templateBotThanks: 'Por nada! 😊 Se precisar de mais alguma coisa, é só chamar.',
+    templateBotUnknown: 'Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?',
+    templateBotQueueBooking: 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.',
   },
   preferences: {
     defaultScheduleView: 'day',
