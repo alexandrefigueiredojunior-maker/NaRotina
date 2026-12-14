@@ -34,7 +34,7 @@ const WHATSAPP_VARIABLES = [
 ] as const;
 
 const BOT_WHATSAPP_VARIABLES = [
-  ...WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{link_agendamento}}'),
+  ...WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{link_agendamento}}' && variable.value !== '{{servico}}'),
   { label: 'Endereço', value: '{{endereco}}' },
   { label: 'Telefone', value: '{{telefone}}' },
   { label: 'Lista de serviços/valores', value: '{{lista_servicos}}' },
