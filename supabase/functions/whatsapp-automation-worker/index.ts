@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { renderWhatsAppTemplate } from "../_shared/whatsapp-templates.ts";
 
 type Job = {
   id: string;
@@ -23,19 +24,7 @@ function normalizePhone(value: string) {
 }
 
 function renderTemplate(template: string, values: Record<string, string>) {
-  let rendered = template;
-  for (const [key, value] of Object.entries(values)) {
-    rendered = rendered.replaceAll(`{{${key}}}`, value);
-  }
-  // Compatibilidade com os modelos antigos que usavam {cliente} e {horario}.
-  rendered = rendered
-    .replaceAll("{cliente}", values.nome)
-    .replaceAll("{horario}", values.hora)
-    .replaceAll("{barbearia}", values.barbearia)
-    .replaceAll("{servico}", values.servico)
-    .replaceAll("{profissional}", values.profissional)
-    .replaceAll("{data}", values.data);
-  return rendered.trim();
+  return renderWhatsAppTemplate(template, values);
 }
 
 async function finish(admin: any, jobId: string, success: boolean, error?: string) {
@@ -142,8 +131,12 @@ Deno.serve(async (req: Request) => {
         }).format(startsAt);
 
         const professionalTemplates: Record<string, string> = {
-          professional_booking_confirmed: "Olá {{profissional}}! Novo agendamento confirmado na {{barbearia}}: {{nome}} agendou {{servico}} para {{data}} às {{hora}}.",
-          professional_cancellation: "Olá {{profissional}}! O agendamento de {{nome}} para {{data}} às {{hora}} ({{servico}}) foi cancelado.",
+          professional_booking_confirmed: typeof config.templateProfessionalBookingConfirmed === "string" && config.templateProfessionalBookingConfirmed.trim()
+            ? config.templateProfessionalBookingConfirmed
+            : "Olá {{profissional}}! Novo agendamento confirmado na {{barbearia}}: {{nome}} agendou {{servico}} para {{data}} às {{hora}}.",
+          professional_cancellation: typeof config.templateProfessionalCancellation === "string" && config.templateProfessionalCancellation.trim()
+            ? config.templateProfessionalCancellation
+            : "Olá {{profissional}}! O agendamento de {{nome}} para {{data}} às {{hora}} ({{servico}}) foi cancelado.",
         };
         const clientTemplateKeys: Record<string, string> = {
           booking_confirmation: "templateBookingConfirmation",
