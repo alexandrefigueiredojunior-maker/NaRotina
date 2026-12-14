@@ -31,17 +31,13 @@ const WHATSAPP_VARIABLES = [
   { label: 'Data', value: '{{data}}' },
   { label: 'Hora', value: '{{hora}}' },
   { label: 'Link de agendamento', value: '{{link_agendamento}}' },
-  { label: 'Endereço', value: '{{endereco}}' },
-  { label: 'Telefone', value: '{{telefone}}' },
-  { label: 'Lista de serviços/valores', value: '{{lista_servicos}}' },
-  { label: 'Horários de funcionamento', value: '{{resumo_horarios}}' },
-  { label: 'Resumo da fila', value: '{{resumo_fila}}' },
 ] as const;
 
 const BOT_WHATSAPP_VARIABLES = [
   ...WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{link_agendamento}}'),
   { label: 'Endereço', value: '{{endereco}}' },
   { label: 'Telefone', value: '{{telefone}}' },
+  { label: 'Lista de serviços/valores', value: '{{lista_servicos}}' },
   { label: 'Horários de funcionamento', value: '{{resumo_horarios}}' },
   { label: 'Resumo da fila', value: '{{resumo_fila}}' },
 ] as const;
@@ -624,7 +620,7 @@ export function SettingsPage() {
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {BOT_WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{lista_servicos}}').map((variable) => (
+                    {BOT_WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{lista_servicos}}' && variable.value !== '{{link_agendamento}}').map((variable) => (
                       <button
                         key={variable.value}
                         type="button"
@@ -635,7 +631,7 @@ export function SettingsPage() {
                         {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
                       </button>
                     ))}
-                    {key === 'templateBotServices' ? (
+                    {key === 'templateBotServices' || key === 'templateBotPrices' ? (
                       <button
                         type="button"
                         onMouseDown={(event) => event.preventDefault()}
