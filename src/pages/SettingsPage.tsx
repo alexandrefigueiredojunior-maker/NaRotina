@@ -34,7 +34,7 @@ const WHATSAPP_VARIABLES = [
 ] as const;
 
 const BOT_WHATSAPP_VARIABLES = [
-  ...WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{link_agendamento}}'),
+  ...WHATSAPP_VARIABLES.filter((variable) => !['{{link_agendamento}}', '{{servico}}', '{{profissional}}', '{{data}}', '{{hora}}'].includes(variable.value)),
   { label: 'Endereço', value: '{{endereco}}' },
   { label: 'Telefone', value: '{{telefone}}' },
   { label: 'Lista de serviços/valores', value: '{{lista_servicos}}' },
@@ -620,7 +620,12 @@ export function SettingsPage() {
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {BOT_WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{lista_servicos}}' && variable.value !== '{{link_agendamento}}').map((variable) => (
+                    {BOT_WHATSAPP_VARIABLES.filter((variable) =>
+                      variable.value !== '{{lista_servicos}}' &&
+                      variable.value !== '{{link_agendamento}}' &&
+                      (variable.value !== '{{resumo_horarios}}' || key === 'templateBotOpeningHours') &&
+                      (variable.value !== '{{resumo_fila}}' || key === 'templateBotQueueStatus')
+                    ).map((variable) => (
                       <button
                         key={variable.value}
                         type="button"
