@@ -376,9 +376,11 @@ export async function handleNaturalLanguageMessage(
     const { data: configRow, error: configError } = await admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle();
     if (configError) throw configError;
     const configured = configRow?.whatsapp?.templateBotQueueBooking;
-    const { data: companyRow, error: companyError } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
+    const { data: companyRow, error: companyError } = await admin.from("companies").select("name,address,city_state,phone").eq("id", companyId).maybeSingle();
     if (companyError) throw companyError;
     const values = await getBotTemplateValues(admin, companyId, fromPhone, companyRow?.name ?? "nossa barbearia", state);
+    values.endereco = [companyRow?.address, companyRow?.city_state].filter(Boolean).join(" - ");
+    values.telefone = companyRow?.phone ?? "";
     const reply = typeof configured === "string" && configured.trim()
       ? renderBotTemplate(configured, values)
       : 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.';
