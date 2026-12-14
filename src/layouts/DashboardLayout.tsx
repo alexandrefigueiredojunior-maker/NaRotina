@@ -2,11 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Building2,
+  CalendarClock,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   Clock,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Settings,
+  Shield,
+  SlidersHorizontal,
   UserRound,
   Users,
   ListOrdered,
@@ -14,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { NavSection } from '../types/domain';
+import { NavSection, SettingsTab } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
 import { Avatar } from '../components/ui/Avatar';
 import { ProfilePanel } from '../components/ProfilePanel';
@@ -51,10 +58,27 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'settings', label: 'Configurações', icon: Settings },
 ];
 
+const SETTINGS_SUBMENU: {
+  id: SettingsTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'company', label: 'Dados da Empresa', icon: Building2 },
+  { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
+  { id: 'team', label: 'Equipe e permissões', icon: Shield },
+  { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
+  { id: 'attendance', label: 'Modo de atendimento', icon: SlidersHorizontal },
+  { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
+  { id: 'bot', label: 'Personalização do robô', icon: MessageSquare },
+  { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
+];
+
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const {
     activeSection,
     setActiveSection,
+    activeSettingsTab,
+    setActiveSettingsTab,
     settings,
     currentUser,
     permissions,
@@ -65,6 +89,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -92,7 +117,24 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   }, [notifOpen]);
 
   const handleSelectNav = (id: NavSection) => {
+    if (id === 'settings') {
+      if (activeSection === 'settings') {
+        setSettingsMenuOpen((prev) => !prev);
+      } else {
+        setActiveSection('settings');
+        setSettingsMenuOpen(true);
+      }
+      return;
+    }
     setActiveSection(id);
+    setSettingsMenuOpen(false);
+    setMobileMenuOpen(false);
+  };
+
+  const handleSelectSettingsTab = (tab: SettingsTab) => {
+    setActiveSection('settings');
+    setActiveSettingsTab(tab);
+    setSettingsMenuOpen(true);
     setMobileMenuOpen(false);
   };
 
@@ -115,20 +157,57 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
+            const isSettings = item.id === 'settings';
+            const submenuVisible = isSettings && settingsMenuOpen;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectNav(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-zinc-800/90 text-white'
-                    : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-amber-400' : 'text-zinc-400'}`} />
-                <span className="truncate">{item.label}</span>
-              </button>
+              <div key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => handleSelectNav(item.id)}
+                  aria-expanded={isSettings ? submenuVisible : undefined}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-zinc-800/90 text-white'
+                      : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-amber-400' : 'text-zinc-400'}`} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {isSettings ? (
+                    submenuVisible ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                    )
+                  ) : null}
+                </button>
+
+                {submenuVisible ? (
+                  <div className="mt-1 ml-3 pl-3 border-l border-zinc-800 space-y-0.5">
+                    {SETTINGS_SUBMENU.map((sub) => {
+                      const SubIcon = sub.icon;
+                      const subActive = activeSection === 'settings' && activeSettingsTab === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => handleSelectSettingsTab(sub.id)}
+                          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                            subActive
+                              ? 'bg-zinc-800 text-amber-400'
+                              : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
+                          }`}
+                        >
+                          <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
             );
           })}
         </nav>
@@ -179,22 +258,59 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeSection === item.id;
+                const isSettings = item.id === 'settings';
+                const submenuVisible = isSettings && settingsMenuOpen;
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectNav(item.id)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-zinc-800 text-white'
-                        : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${active ? 'text-amber-400' : 'text-zinc-400'}`}
-                    />
-                    <span>{item.label}</span>
-                  </button>
+                  <div key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNav(item.id)}
+                      aria-expanded={isSettings ? submenuVisible : undefined}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-3 text-sm font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-zinc-800 text-white'
+                          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${active ? 'text-amber-400' : 'text-zinc-400'}`}
+                        />
+                        <span>{item.label}</span>
+                      </span>
+                      {isSettings ? (
+                        submenuVisible ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+                        )
+                      ) : null}
+                    </button>
+
+                    {submenuVisible ? (
+                      <div className="mt-1 ml-3 pl-3 border-l border-zinc-800 space-y-0.5">
+                        {SETTINGS_SUBMENU.map((sub) => {
+                          const SubIcon = sub.icon;
+                          const subActive = activeSection === 'settings' && activeSettingsTab === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => handleSelectSettingsTab(sub.id)}
+                              className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2.5 text-left text-xs font-medium transition-colors ${
+                                subActive
+                                  ? 'bg-zinc-800 text-amber-400'
+                                  : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
+                              }`}
+                            >
+                              <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
                 );
               })}
             </nav>

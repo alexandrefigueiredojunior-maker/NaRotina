@@ -13,6 +13,7 @@ import {
   NotificationItem,
   RolePermissions,
   ServiceItem,
+  SettingsTab,
   TeamMember,
   UserProfile,
 } from '../types/domain';
@@ -23,6 +24,8 @@ import { getRolePermissions } from '../utils/formatters';
 interface AppContextValue {
   activeSection: NavSection;
   setActiveSection: (section: NavSection) => void;
+  activeSettingsTab: SettingsTab;
+  setActiveSettingsTab: (tab: SettingsTab) => void;
   walkInPaymentQueueId: string | null;
   setWalkInPaymentQueueId: (id: string | null) => void;
   currentUser: UserProfile;
@@ -63,6 +66,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children, currentUser, company }: { children: React.ReactNode; currentUser: UserProfile; company: Company }) {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('company');
   const [walkInPaymentQueueId, setWalkInPaymentQueueId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -302,6 +306,8 @@ export function AppProvider({ children, currentUser, company }: { children: Reac
       value={{
         activeSection,
         setActiveSection,
+        activeSettingsTab,
+        setActiveSettingsTab,
         walkInPaymentQueueId,
         setWalkInPaymentQueueId,
         currentUser,

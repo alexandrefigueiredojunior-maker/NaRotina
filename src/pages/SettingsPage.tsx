@@ -1,27 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Building2,
-  CalendarClock,
-  Check,
-  Clock,
-  MessageSquare,
-  Shield,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { narotinaService } from '../services/narotinaService';
 import { WhatsAppConnectionPanel } from '../components/WhatsAppConnectionPanel';
 import { PublicBookingLinkPanel } from '../components/PublicBookingLinkPanel';
-
-type SettingsTab =
-  | 'company'
-  | 'hours'
-  | 'team'
-  | 'booking'
-  | 'attendance'
-  | 'whatsapp'
-  | 'bot'
-  | 'system';
 
 const WHATSAPP_VARIABLES = [
   { label: 'Nome', value: '{{nome}}' },
@@ -42,25 +24,9 @@ const BOT_WHATSAPP_VARIABLES = [
   { label: 'Resumo da fila', value: '{{resumo_fila}}' },
 ] as const;
 
-const TABS: {
-  id: SettingsTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'company', label: 'Dados da Empresa', icon: Building2 },
-  { id: 'hours', label: 'Horários de funcionamento', icon: Clock },
-  { id: 'team', label: 'Equipe e permissões', icon: Shield },
-  { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
-  { id: 'attendance', label: 'Modo de atendimento', icon: SlidersHorizontal },
-  { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
-  { id: 'bot', label: 'Personalização do robô', icon: MessageSquare },
-  { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
-];
-
 export function SettingsPage() {
-  const { settings, updateSettings, setActiveSection, permissions, currentUser } = useApp();
+  const { settings, updateSettings, setActiveSection, activeSettingsTab: activeTab, permissions, currentUser } = useApp();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('company');
   const [draft, setDraft] = useState(settings);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -125,34 +91,8 @@ export function SettingsPage() {
 
       <PublicBookingLinkPanel companyId={currentUser.companyId} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Navegação lateral de seções */}
-        <aside className="lg:col-span-3">
-          <div className="rounded-lg border border-zinc-200 bg-white p-2 space-y-1">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-xs font-medium transition-colors ${
-                    active
-                      ? 'bg-zinc-900 text-white'
-                      : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Conteúdo da seção selecionada */}
-        <section className="lg:col-span-9 rounded-lg border border-zinc-200 bg-white p-5 sm:p-6">
+      {/* Conteúdo da seção selecionada */}
+      <section className="rounded-lg border border-zinc-200 bg-white p-5 sm:p-6">
           {activeTab === 'company' ? (
             <div className="space-y-5">
               <div className="border-b border-zinc-200 pb-4">
@@ -720,7 +660,6 @@ export function SettingsPage() {
             </div>
           ) : null}
         </section>
-      </div>
 
       {permissions.canManageSettings ? (
         <div className="flex justify-end pt-2">

@@ -9,6 +9,16 @@ export type NavSection =
   | 'reports'
   | 'settings';
 
+export type SettingsTab =
+  | 'company'
+  | 'hours'
+  | 'team'
+  | 'booking'
+  | 'attendance'
+  | 'whatsapp'
+  | 'bot'
+  | 'system';
+
 export type AccessRole =
   | 'proprietario'
   | 'gerente'
