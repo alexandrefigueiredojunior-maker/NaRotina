@@ -235,6 +235,7 @@ export interface WhatsAppSettings {
   templateBotThanks: string;
   templateBotUnknown: string;
   templateBotQueueBooking: string;
+  templateBotServices: string;
 }
 
 export interface SystemPreferencesSettings {
