@@ -31,6 +31,11 @@ const WHATSAPP_VARIABLES = [
   { label: 'Data', value: '{{data}}' },
   { label: 'Hora', value: '{{hora}}' },
   { label: 'Link de agendamento', value: '{{link_agendamento}}' },
+  { label: 'Endereço', value: '{{endereco}}' },
+  { label: 'Telefone', value: '{{telefone}}' },
+  { label: 'Lista de serviços/valores', value: '{{lista_servicos}}' },
+  { label: 'Horários de funcionamento', value: '{{resumo_horarios}}' },
+  { label: 'Resumo da fila', value: '{{resumo_fila}}' },
 ] as const;
 
 const TABS: {
@@ -540,6 +545,9 @@ export function SettingsPage() {
                   ['templateBookingConfirmed', 'Agendamento confirmado', 'Enviada depois que a reserva é confirmada.'],
                   ['templateReminder', 'Lembrete de atendimento', 'Enviada antes do horário marcado.'],
                   ['templateCancellation', 'Cancelamento de agendamento', 'Enviada quando o agendamento é cancelado.'],
+                  ['templateAppointmentRescheduled', 'Agendamento reagendado', 'Enviada quando a data ou o horário de um agendamento é alterado.'],
+                  ['templateProfessionalBookingConfirmed', 'Novo agendamento para o profissional', 'Enviada ao profissional quando um novo agendamento é confirmado.'],
+                  ['templateProfessionalCancellation', 'Cancelamento para o profissional', 'Enviada ao profissional quando um agendamento é cancelado.'],
                 ] as const).map(([key, label, description]) => (
                   <div key={key}>
                     <label className="mb-1 block text-xs font-semibold text-zinc-800">{label}</label>
@@ -590,6 +598,10 @@ export function SettingsPage() {
                 ['templateBotUnknown', 'Quando o robô não entende', 'Resposta para mensagens que não correspondem a uma intenção conhecida.'],
                 ['templateBotQueueBooking', 'Pedido de agendamento no modo fila', 'Enviada quando a barbearia trabalha com fila presencial e o cliente tenta agendar pelo WhatsApp.'],
                 ['templateBotServices', 'Quando o cliente pergunta sobre serviços e cortes', 'Personaliza a apresentação dos serviços cadastrados. Use {{lista_servicos}} no ponto em que a lista deve aparecer.'],
+                ['templateBotPrices', 'Quando o cliente pergunta sobre preços', 'Personaliza a resposta com os serviços e valores. Use {{lista_servicos}} para inserir a lista.'],
+                ['templateBotLocation', 'Quando o cliente pergunta o endereço', 'Use {{endereco}} e {{telefone}} para inserir os dados cadastrados.'],
+                ['templateBotOpeningHours', 'Quando o cliente pergunta sobre funcionamento', 'Use {{resumo_horarios}} para inserir os horários encontrados.'],
+                ['templateBotQueueStatus', 'Quando o cliente consulta a fila', 'Use {{resumo_fila}} para inserir a quantidade de pessoas e a estimativa de espera.'],
               ] as const).map(([key, label, description]) => (
                 <div key={key} className="space-y-2">
                   <label className="block text-xs font-semibold text-zinc-800">{label}</label>
