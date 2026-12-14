@@ -231,11 +231,18 @@ export interface WhatsAppSettings {
   templateWaitlistAvailable: string;
   templateBookingConfirmed: string;
   templateCancellation: string;
+  templateAppointmentRescheduled: string;
+  templateProfessionalBookingConfirmed: string;
+  templateProfessionalCancellation: string;
   templateBotGreeting: string;
   templateBotThanks: string;
   templateBotUnknown: string;
   templateBotQueueBooking: string;
   templateBotServices: string;
+  templateBotPrices: string;
+  templateBotLocation: string;
+  templateBotOpeningHours: string;
+  templateBotQueueStatus: string;
 }
 
 export interface SystemPreferencesSettings {
