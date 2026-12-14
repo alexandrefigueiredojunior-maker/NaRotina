@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
-import { Scissors, Mail, LockKeyhole, UserRound, Phone, Building2, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { Clock, Mail, LockKeyhole, UserRound, Phone, Building2, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { AppProvider } from '../context/AppContext';
 import { AppWorkspace } from '../AppWorkspace';
@@ -114,7 +114,7 @@ function AuthScreen({ onRecovery }: { onRecovery: (active: boolean) => void }) {
     <main className="min-h-screen bg-[#f6f5f2] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="h-11 w-11 rounded-2xl bg-[#171717] text-amber-400 flex items-center justify-center"><Scissors className="h-5 w-5" /></div>
+          <div className="h-11 w-11 rounded-2xl bg-[#171717] text-amber-400 flex items-center justify-center"><Clock className="h-5 w-5" /></div>
           <span className="text-2xl font-semibold tracking-tight text-zinc-900">NaRotina</span>
         </div>
         <section className="rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm">

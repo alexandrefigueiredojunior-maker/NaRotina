@@ -3,9 +3,9 @@ import {
   BarChart3,
   Bell,
   CalendarDays,
+  Clock,
   LayoutDashboard,
   Menu,
-  Scissors,
   Settings,
   UserRound,
   Users,
@@ -25,12 +25,26 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+function ServicesIcon({ className = '' }: { className?: string }) {
+  const isActive = className.includes('text-amber-400');
+  return (
+    <img
+      src="/assets/aistudio/5062832_51364c45.png"
+      alt=""
+      aria-hidden="true"
+      className={`h-4 w-4 shrink-0 object-contain brightness-0 invert ${
+        isActive ? 'opacity-100' : 'opacity-65'
+      }`}
+    />
+  );
+}
+
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'schedule', label: 'Agenda', icon: CalendarDays },
   { id: 'walk_in_queue', label: 'Fila presencial', icon: ListOrdered },
   { id: 'clients', label: 'Clientes', icon: Users },
-  { id: 'services', label: 'Serviços', icon: Scissors },
+  { id: 'services', label: 'Serviços', icon: ServicesIcon },
   { id: 'team', label: 'Equipe', icon: UserRound },
   { id: 'cash', label: 'Caixa', icon: Wallet },
   { id: 'reports', label: 'Relatórios', icon: BarChart3 },
@@ -89,7 +103,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center px-5 border-b border-zinc-800/80">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-600/20 border border-amber-500/30 text-amber-400">
-              <Scissors className="h-4 w-4" />
+              <Clock className="h-4 w-4" />
             </div>
             <span className="font-display text-lg font-semibold tracking-tight text-white whitespace-nowrap">
               NaRotina
