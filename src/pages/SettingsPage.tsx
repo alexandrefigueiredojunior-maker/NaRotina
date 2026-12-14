@@ -538,53 +538,55 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div className="space-y-4 border-t border-zinc-200 pt-5">
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-900">Personalização de mensagens</h3>
-                  <p className="text-xs text-zinc-500">Use as variáveis disponíveis. Elas serão substituídas automaticamente pelos dados do agendamento.</p>
-                </div>
-                {([
-                  ['templateBookingConfirmation', 'Confirmação de agendamento', 'Enviada quando o cliente solicita um horário. Oriente a responder SIM ou NÃO.'],
-                  ['templateWaitlistAvailable', 'Horário da lista de espera disponível', 'Enviada quando um horário aguardado é liberado.'],
-                  ['templateBookingConfirmed', 'Agendamento confirmado', 'Enviada depois que a reserva é confirmada.'],
-                  ['templateReminder', 'Lembrete de atendimento', 'Enviada antes do horário marcado.'],
-                  ['templateCancellation', 'Cancelamento de agendamento', 'Enviada quando o agendamento é cancelado.'],
-                  ['templateAppointmentRescheduled', 'Agendamento reagendado', 'Enviada quando a data ou o horário de um agendamento é alterado.'],
-                  ['templateProfessionalBookingConfirmed', 'Novo agendamento para o profissional', 'Enviada ao profissional quando um novo agendamento é confirmado.'],
-                  ['templateProfessionalCancellation', 'Cancelamento para o profissional', 'Enviada ao profissional quando um agendamento é cancelado.'],
-                ] as const).map(([key, label, description]) => (
-                  <div key={key}>
-                    <label className="mb-1 block text-xs font-semibold text-zinc-800">{label}</label>
-                    <p className="mb-1.5 text-[11px] text-zinc-500">{description}</p>
-                    <textarea
-                      ref={(element) => { messageTextareas.current[key] = element; }}
-                      rows={3}
-                      value={draft.whatsapp[key]}
-                      onChange={(e) => setDraft((prev) => ({
-                        ...prev, whatsapp: { ...prev.whatsapp, [key]: e.target.value },
-                      }))}
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
-                    />
-                    <div className="mt-2">
-                      <p className="mb-1.5 text-[11px] text-zinc-500">Clique em uma variável para inseri-la na mensagem:</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {WHATSAPP_VARIABLES.map((variable) => (
-                          <button
-                            key={variable.value}
-                            type="button"
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => insertWhatsAppVariable(key, variable.value)}
-                            className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-zinc-100"
-                            title={`Inserir ${variable.value}`}
-                          >
-                            {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
-                          </button>
-                        ))}
+              {draft.company.attendanceMode === 'appointment' ? (
+                <div className="space-y-4 border-t border-zinc-200 pt-5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-900">Mensagens de agendamento</h3>
+                    <p className="text-xs text-zinc-500">Personalize as mensagens enviadas em cada etapa do agendamento. As variáveis serão substituídas automaticamente pelos dados da reserva.</p>
+                  </div>
+                  {([
+                    ['templateBookingConfirmation', 'Confirmação de agendamento', 'Enviada quando o cliente solicita um horário. Oriente a responder SIM ou NÃO.'],
+                    ['templateWaitlistAvailable', 'Horário da lista de espera disponível', 'Enviada quando um horário aguardado é liberado.'],
+                    ['templateBookingConfirmed', 'Agendamento confirmado', 'Enviada depois que a reserva é confirmada.'],
+                    ['templateReminder', 'Lembrete de atendimento', 'Enviada antes do horário marcado.'],
+                    ['templateCancellation', 'Cancelamento de agendamento', 'Enviada quando o agendamento é cancelado.'],
+                    ['templateAppointmentRescheduled', 'Agendamento reagendado', 'Enviada quando a data ou o horário de um agendamento é alterado.'],
+                    ['templateProfessionalBookingConfirmed', 'Novo agendamento para o profissional', 'Enviada ao profissional quando um novo agendamento é confirmado.'],
+                    ['templateProfessionalCancellation', 'Cancelamento para o profissional', 'Enviada ao profissional quando um agendamento é cancelado.'],
+                  ] as const).map(([key, label, description]) => (
+                    <div key={key}>
+                      <label className="mb-1 block text-xs font-semibold text-zinc-800">{label}</label>
+                      <p className="mb-1.5 text-[11px] text-zinc-500">{description}</p>
+                      <textarea
+                        ref={(element) => { messageTextareas.current[key] = element; }}
+                        rows={3}
+                        value={draft.whatsapp[key]}
+                        onChange={(e) => setDraft((prev) => ({
+                          ...prev, whatsapp: { ...prev.whatsapp, [key]: e.target.value },
+                        }))}
+                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                      />
+                      <div className="mt-2">
+                        <p className="mb-1.5 text-[11px] text-zinc-500">Clique em uma variável para inseri-la na mensagem:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {WHATSAPP_VARIABLES.map((variable) => (
+                            <button
+                              key={variable.value}
+                              type="button"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => insertWhatsAppVariable(key, variable.value)}
+                              className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-zinc-100"
+                              title={`Inserir ${variable.value}`}
+                            >
+                              {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
