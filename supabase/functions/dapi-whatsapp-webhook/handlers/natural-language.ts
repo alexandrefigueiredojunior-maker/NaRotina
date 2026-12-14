@@ -248,7 +248,6 @@ async function answerServices(admin: any, companyId: string, currency: string, i
   const lines = data.map((service: any) => {
     let line = "• " + service.name;
     if (includePrices && service.price !== null && service.price !== undefined) line += " — " + money.format(Number(service.price));
-    if (service.duration_minutes) line += " (" + service.duration_minutes + " min)";
     return line;
   });
   const nextStep = attendanceMode === "queue"
