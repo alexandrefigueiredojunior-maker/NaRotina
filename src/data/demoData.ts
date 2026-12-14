@@ -103,8 +103,8 @@ export const INITIAL_SETTINGS: CompanySettings = {
     templateBotQueueBooking: 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.',
     templateBotServices: 'Estes são os serviços disponíveis na {{barbearia}}:\n{{lista_servicos}}',
     templateBotPrices: 'Claro! Estes são os serviços e valores cadastrados:\n{{lista_servicos}}',
-    templateBotLocation: 'Endereço: {{endereco}}\\nTelefone: {{telefone}}. 😊',
-    templateBotOpeningHours: 'Nosso horário de funcionamento é:\n{{resumo_horarios}}',
+    templateBotLocation: 'Endereço: {{endereco}}\nTelefone: {{telefone}}. 😊',
+    templateBotOpeningHours: '{{resumo_horarios}}',
     templateBotQueueStatus: '{{resumo_fila}} 😊',
   },
   preferences: {
