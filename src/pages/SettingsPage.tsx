@@ -589,6 +589,7 @@ export function SettingsPage() {
                 ['templateBotThanks', 'Resposta de agradecimento', 'Quando o cliente agradece.'],
                 ['templateBotUnknown', 'Quando o robô não entende', 'Resposta para mensagens que não correspondem a uma intenção conhecida.'],
                 ['templateBotQueueBooking', 'Pedido de agendamento no modo fila', 'Enviada quando a barbearia trabalha com fila presencial e o cliente tenta agendar pelo WhatsApp.'],
+                ['templateBotServices', 'Quando o cliente pergunta sobre serviços e cortes', 'Personaliza a apresentação dos serviços cadastrados. Use {{lista_servicos}} no ponto em que a lista deve aparecer.'],
               ] as const).map(([key, label, description]) => (
                 <div key={key} className="space-y-2">
                   <label className="block text-xs font-semibold text-zinc-800">{label}</label>
@@ -614,6 +615,17 @@ export function SettingsPage() {
                         {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
                       </button>
                     ))}
+                    {key === 'templateBotServices' ? (
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => insertWhatsAppVariable(key, '{{lista_servicos}}')}
+                        className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+                        title="Inserir a lista de serviços cadastrados"
+                      >
+                        Lista de serviços <span className="font-mono">{'{{lista_servicos}}'}</span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ))}
