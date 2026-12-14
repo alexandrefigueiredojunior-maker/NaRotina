@@ -234,7 +234,7 @@ async function answerQueueStatus(admin: any, companyId: string) {
   return parts.join(" ") + " 😊";
 }
 
-async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean, attendanceMode: "appointment" | "queue") {
+async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean, attendanceMode: "appointment" | "queue", customTemplate?: string, templateValues: Record<string, string> = {}) {
   const { data, error } = await admin.from("services")
     .select("name,description,price,duration_minutes")
     .eq("company_id", companyId)
@@ -254,7 +254,11 @@ async function answerServices(admin: any, companyId: string, currency: string, i
   const nextStep = attendanceMode === "queue"
     ? "\n\nPara entrar na fila, é necessário comparecer à barbearia. Nossa equipe fará seu cadastro presencialmente. 💈"
     : "\n\nSe quiser, posso te ajudar a agendar. 💈";
-  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + lines.join("\n") + nextStep;
+  const serviceList = lines.join("\n");
+  const customReply = !includePrices && customTemplate?.trim()
+    ? renderBotTemplate(customTemplate, { ...templateValues, lista_servicos: serviceList })
+    : (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + serviceList;
+  return customReply + nextStep;
 }
 
 export async function handleNaturalLanguageMessage(
@@ -378,7 +382,10 @@ export async function handleNaturalLanguageMessage(
   } else if (intent === "opening_hours") {
     reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message);
   } else if (intent === "services") {
-    reply = await answerServices(admin, companyId, company?.currency || "BRL", false, context.attendanceMode);
+    const servicesTemplate = typeof botConfig.templateBotServices === "string" && botConfig.templateBotServices.trim()
+      ? botConfig.templateBotServices
+      : "Estes são os serviços disponíveis na {{barbearia}}:\\n{{lista_servicos}}";
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", false, context.attendanceMode, servicesTemplate, values);
   } else if (intent === "prices") {
     reply = await answerServices(admin, companyId, company?.currency || "BRL", true, context.attendanceMode);
   } else if (intent === "location") {
