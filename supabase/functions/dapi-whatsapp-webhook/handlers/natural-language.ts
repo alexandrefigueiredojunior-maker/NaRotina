@@ -251,7 +251,10 @@ async function answerServices(admin: any, companyId: string, currency: string, i
     if (service.duration_minutes) line += " (" + service.duration_minutes + " min)";
     return line;
   });
-  const nextStep = attendanceMode === "queue"\n    ? "\\n\\nPara entrar na fila, é necessário comparecer à barbearia. Nossa equipe fará seu cadastro presencialmente. 💈"\n    : "\\n\\nSe quiser, posso te ajudar a agendar. 💈";\n  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\\n" : "Temos estes serviços disponíveis:\\n") + lines.join("\\n") + nextStep;
+  const nextStep = attendanceMode === "queue"
+    ? "\n\nPara entrar na fila, é necessário comparecer à barbearia. Nossa equipe fará seu cadastro presencialmente. 💈"
+    : "\n\nSe quiser, posso te ajudar a agendar. 💈";
+  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + lines.join("\n") + nextStep;
 }
 
 export async function handleNaturalLanguageMessage(
