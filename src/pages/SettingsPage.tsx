@@ -20,6 +20,7 @@ type SettingsTab =
   | 'booking'
   | 'attendance'
   | 'whatsapp'
+  | 'bot'
   | 'system';
 
 const WHATSAPP_VARIABLES = [
@@ -43,6 +44,7 @@ const TABS: {
   { id: 'booking', label: 'Regras de agendamento', icon: CalendarClock },
   { id: 'attendance', label: 'Modo de atendimento', icon: SlidersHorizontal },
   { id: 'whatsapp', label: 'Integração com WhatsApp', icon: MessageSquare },
+  { id: 'bot', label: 'Personalização do robô', icon: MessageSquare },
   { id: 'system', label: 'Preferências do sistema', icon: SlidersHorizontal },
 ];
 
@@ -571,6 +573,53 @@ export function SettingsPage() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'bot' ? (
+            <div className="space-y-6">
+              <div className="border-b border-zinc-200 pb-4">
+                <h2 className="text-base font-semibold text-zinc-900">Personalização das respostas do robô</h2>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Defina como o robô conversa com os clientes desta barbearia. Essas mensagens são usadas nas respostas automáticas; a identificação da intenção continua sendo feita pelo assistente.
+                </p>
+              </div>
+              {([
+                ['templateBotGreeting', 'Mensagem de boas-vindas', 'Quando o cliente inicia uma conversa ou cumprimenta o robô.'],
+                ['templateBotThanks', 'Resposta de agradecimento', 'Quando o cliente agradece.'],
+                ['templateBotUnknown', 'Quando o robô não entende', 'Resposta para mensagens que não correspondem a uma intenção conhecida.'],
+                ['templateBotQueueBooking', 'Pedido de agendamento no modo fila', 'Enviada quando a barbearia trabalha com fila presencial e o cliente tenta agendar pelo WhatsApp.'],
+              ] as const).map(([key, label, description]) => (
+                <div key={key} className="space-y-2">
+                  <label className="block text-xs font-semibold text-zinc-800">{label}</label>
+                  <p className="text-[11px] text-zinc-500">{description}</p>
+                  <textarea
+                    ref={(element) => { messageTextareas.current[key] = element; }}
+                    rows={3}
+                    value={draft.whatsapp[key]}
+                    onChange={(e) => setDraft((prev) => ({
+                      ...prev, whatsapp: { ...prev.whatsapp, [key]: e.target.value },
+                    }))}
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {WHATSAPP_VARIABLES.filter((variable) => variable.value !== '{{link_agendamento}}').map((variable) => (
+                      <button
+                        key={variable.value}
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => insertWhatsAppVariable(key, variable.value)}
+                        className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                      >
+                        {variable.label} <span className="font-mono text-zinc-500">{variable.value}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-800">
+                As alterações são salvas junto das configurações da barbearia e não afetam as mensagens de outras unidades.
+              </p>
             </div>
           ) : null}
 
