@@ -16,7 +16,7 @@ export function renderWhatsAppTemplate(template: string, values: Record<string, 
     data: normalizedValues.data ?? "",
   };
   for (const [key, value] of Object.entries(legacyAliases)) {
-    rendered = rendered = rendered.replaceAll("{" + key + "}", value);
+    rendered = rendered.replaceAll("{" + key + "}", value);
   }
   return rendered.trim();
 }
