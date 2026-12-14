@@ -234,7 +234,7 @@ async function answerQueueStatus(admin: any, companyId: string) {
   return parts.join(" ") + " 😊";
 }
 
-async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean) {
+async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean, attendanceMode: "appointment" | "queue") {
   const { data, error } = await admin.from("services")
     .select("name,description,price,duration_minutes")
     .eq("company_id", companyId)
@@ -251,7 +251,7 @@ async function answerServices(admin: any, companyId: string, currency: string, i
     if (service.duration_minutes) line += " (" + service.duration_minutes + " min)";
     return line;
   });
-  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + lines.join("\n") + "\n\nSe quiser, posso te ajudar a agendar. 💈";
+  const nextStep = attendanceMode === "queue"\n    ? "\\n\\nPara entrar na fila, é necessário comparecer à barbearia. Nossa equipe fará seu cadastro presencialmente. 💈"\n    : "\\n\\nSe quiser, posso te ajudar a agendar. 💈";\n  return (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\\n" : "Temos estes serviços disponíveis:\\n") + lines.join("\\n") + nextStep;
 }
 
 export async function handleNaturalLanguageMessage(
@@ -375,9 +375,9 @@ export async function handleNaturalLanguageMessage(
   } else if (intent === "opening_hours") {
     reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message);
   } else if (intent === "services") {
-    reply = await answerServices(admin, companyId, company?.currency || "BRL", false);
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", false, context.attendanceMode);
   } else if (intent === "prices") {
-    reply = await answerServices(admin, companyId, company?.currency || "BRL", true);
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", true, context.attendanceMode);
   } else if (intent === "location") {
     const address = [company?.address, company?.city_state].filter(Boolean).join(" - ");
     reply = address
