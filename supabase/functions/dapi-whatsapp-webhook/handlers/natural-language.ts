@@ -12,6 +12,11 @@ type Intent =
   | "cancellation"
   | "unknown";
 
+
+function renderBotTemplate(template: string, values: Record<string, string>) {
+  return Object.entries(values).reduce((message, [key, value]) => message.replaceAll(`{{${key}}}`, value), template).trim();
+}
+
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
@@ -295,7 +300,15 @@ export async function handleNaturalLanguageMessage(
   }
 
   if (context.attendanceMode === 'queue' && (intent === 'booking' || intent === 'cancellation')) {
-    await sendReply(sessionId, fromPhone, 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.');
+    const { data: configRow, error: configError } = await admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle();
+    if (configError) throw configError;
+    const configured = configRow?.whatsapp?.templateBotQueueBooking;
+    const { data: companyRow, error: companyError } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
+    if (companyError) throw companyError;
+    const reply = typeof configured === "string" && configured.trim()
+      ? renderBotTemplate(configured, { nome: "cliente", barbearia: companyRow?.name ?? "nossa barbearia", servico: "", profissional: "", data: "", hora: "", link_agendamento: "" })
+      : 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.';
+    await sendReply(sessionId, fromPhone, reply);
     return { handled: true, intent, activeStep: null, selectedRowId: null };
   }
 
@@ -305,17 +318,36 @@ export async function handleNaturalLanguageMessage(
 
   if (intent === "cancellation") return { handled: false, intent, activeStep, selectedRowId: null };
 
-  const { data: company, error: companyError } = await admin.from("companies")
-    .select("name,timezone,currency,address,city_state,phone")
-    .eq("id", companyId)
-    .maybeSingle();
-  if (companyError) throw companyError;
+  const [companyResult, settingsResult] = await Promise.all([
+    admin.from("companies").select("name,timezone,currency,address,city_state,phone").eq("id", companyId).maybeSingle(),
+    admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle(),
+  ]);
+  if (companyResult.error) throw companyResult.error;
+  if (settingsResult.error) throw settingsResult.error;
+  const company = companyResult.data;
+  const botConfig = settingsResult.data?.whatsapp ?? {};
+  const template = (key: string, fallback: string) => {
+    const configured = botConfig[key];
+    return typeof configured === "string" && configured.trim() ? configured : fallback;
+  };
+  const values = {
+    nome: "cliente",
+    barbearia: company?.name ?? "nossa barbearia",
+    servico: "",
+    profissional: "",
+    data: "",
+    hora: "",
+    link_agendamento: "",
+  };
 
   let reply = "";
   if (intent === "greeting") {
-    reply = context.attendanceMode === 'queue' ? "Olá! 😊 Que bom falar com você. Posso informar nossos serviços, valores, endereço, funcionamento e situação da fila." : "Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.";
+    const fallback = context.attendanceMode === 'queue'
+      ? "Olá! 😊 Que bom falar com você. Posso informar nossos serviços, valores, endereço, funcionamento e situação da fila."
+      : "Olá! 😊 Que bom falar com você. Como posso ajudar? Posso informar nossos serviços, valores e horários ou fazer um agendamento.";
+    reply = renderBotTemplate(template("templateBotGreeting", fallback), values);
   } else if (intent === "thanks") {
-    reply = "Por nada! 😊 Se precisar de mais alguma coisa, é só chamar.";
+    reply = renderBotTemplate(template("templateBotThanks", "Por nada! 😊 Se precisar de mais alguma coisa, é só chamar."), values);
   } else if (intent === "opening_hours") {
     reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message);
   } else if (intent === "services") {
@@ -328,7 +360,10 @@ export async function handleNaturalLanguageMessage(
       ? "Estamos em " + address + (company?.phone ? ". Se precisar, nosso telefone é " + company.phone + "." : ".") + " 😊"
       : "Ainda não encontrei o endereço cadastrado. Posso pedir para a equipe te passar essa informação.";
   } else {
-    reply = context.attendanceMode === 'queue' ? "Entendi! 😊 Posso te ajudar com informações da empresa, serviços, valores, endereço, funcionamento ou consulta da fila." : "Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?";
+    const fallback = context.attendanceMode === 'queue'
+      ? "Entendi! 😊 Posso te ajudar com informações da empresa, serviços, valores, endereço, funcionamento ou consulta da fila."
+      : "Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?";
+    reply = renderBotTemplate(template("templateBotUnknown", fallback), values);
   }
 
   if (activeStep) {
