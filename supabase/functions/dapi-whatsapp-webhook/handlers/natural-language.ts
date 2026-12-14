@@ -1,4 +1,5 @@
 import type { WebhookContext } from "./router.ts";
+import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
 
 type Intent =
   | "greeting"
@@ -14,7 +15,7 @@ type Intent =
 
 
 function renderBotTemplate(template: string, values: Record<string, string>) {
-  return Object.entries(values).reduce((message, [key, value]) => message.replaceAll(`{{${key}}}`, value), template).trim();
+  return renderWhatsAppTemplate(template, values);
 }
 
 function dateLabel(value?: string) {
@@ -45,6 +46,8 @@ async function getBotTemplateValues(admin: any, companyId: string, fromPhone: st
     data: dateLabel(state.selectedDate),
     hora: String(selectedSlot?.label || "").slice(0, 5),
     link_agendamento: "",
+    endereco: "",
+    telefone: "",
   };
 }
 
@@ -170,7 +173,7 @@ function formatTime(value: string | null) {
   return value ? value.slice(0, 5) : "";
 }
 
-async function answerOpeningHours(admin: any, companyId: string, timezone: string, message: string) {
+async function answerOpeningHours(admin: any, companyId: string, timezone: string, message: string, customTemplate?: string, templateValues: Record<string, string> = {}) {
   const day = requestedWeekday(message, timezone);
   let query = admin.from("business_hours")
     .select("weekday,is_open,opens_at,closes_at,break_starts_at,break_ends_at")
@@ -179,7 +182,10 @@ async function answerOpeningHours(admin: any, companyId: string, timezone: strin
   if (day !== null) query = query.eq("weekday", day);
   const { data, error } = await query;
   if (error) throw error;
-  if (!data?.length) return "Ainda não encontrei os horários de funcionamento cadastrados. Posso pedir para a equipe confirmar essa informação.";
+  if (!data?.length) {
+    const summary = "Ainda não encontrei os horários de funcionamento cadastrados. Posso pedir para a equipe confirmar essa informação.";
+    return customTemplate?.trim() ? renderBotTemplate(customTemplate, { ...templateValues, resumo_horarios: summary }) : summary;
+  }
   const lines = data.map((row: any) => {
     const name = WEEKDAY_NAMES[Number(row.weekday)] ?? "Dia";
     if (!row.is_open) return name + ": fechado";
@@ -189,18 +195,23 @@ async function answerOpeningHours(admin: any, companyId: string, timezone: strin
     }
     return line;
   });
+  let summary: string;
   if (day !== null) {
     const label = WEEKDAY_NAMES[day];
     const normalizedMessage = normalize(message);
     const dayPrefix = normalizedMessage.includes("amanha") ? "Amanhã" : normalizedMessage.includes("hoje") ? "Hoje" : label.charAt(0).toUpperCase() + label.slice(1);
-    return data[0].is_open
+    summary = data[0].is_open
       ? "Sim! 😊 " + dayPrefix + " funcionamos das " + formatTime(data[0].opens_at) + " às " + formatTime(data[0].closes_at) + "."
       : "Não, " + dayPrefix.toLowerCase() + " estaremos fechados. " + label.charAt(0).toUpperCase() + label.slice(1) + " não temos atendimento.";
+  } else {
+    summary = lines.join("\n");
   }
-  return "Nosso horário de funcionamento é:\n" + lines.join("\n");
+  return customTemplate?.trim()
+    ? renderBotTemplate(customTemplate, { ...templateValues, resumo_horarios: summary })
+    : day !== null ? summary : "Nosso horário de funcionamento é:\n" + summary;
 }
 
-async function answerQueueStatus(admin: any, companyId: string) {
+async function answerQueueStatus(admin: any, companyId: string, customTemplate?: string, templateValues: Record<string, string> = {}) {
   const { data, error } = await admin.from("walk_in_queue")
     .select("status,duration_minutes_snapshot,checked_in_at")
     .eq("company_id", companyId)
@@ -217,7 +228,10 @@ async function answerQueueStatus(admin: any, companyId: string) {
     total + Math.max(0, Number(item.duration_minutes_snapshot) || 0), 0);
 
   if (!entries.length) {
-    return "No momento, não há clientes aguardando na fila. 😊 Você pode vir até a barbearia para receber atendimento.";
+    const summary = "No momento, não há clientes aguardando na fila. Você pode vir até a barbearia para receber atendimento.";
+    return customTemplate?.trim()
+      ? renderBotTemplate(customTemplate, { ...templateValues, resumo_fila: summary, pessoas_aguardando: "0", pessoas_chamadas: "0", atendimentos_em_andamento: "0", tempo_estimado: "0 minutos" })
+      : summary + " 😊";
   }
 
   const parts = ["Neste momento, temos " + ahead + (ahead === 1 ? " pessoa aguardando" : " pessoas aguardando") + " na fila."];
@@ -231,7 +245,17 @@ async function answerQueueStatus(admin: any, companyId: string) {
   } else if (ahead === 0) {
     parts.push("Não há pessoas aguardando para entrar; os atendimentos já chamados ou em andamento podem estar sendo finalizados.");
   }
-  return parts.join(" ") + " 😊";
+  const summary = parts.join(" ");
+  return customTemplate?.trim()
+    ? renderBotTemplate(customTemplate, {
+        ...templateValues,
+        resumo_fila: summary,
+        pessoas_aguardando: String(ahead),
+        pessoas_chamadas: String(called.length),
+        atendimentos_em_andamento: String(inProgress.length),
+        tempo_estimado: ahead > 0 ? String(minutes) + " minutos" : "0 minutos",
+      })
+    : summary + " 😊";
 }
 
 async function answerServices(admin: any, companyId: string, currency: string, includePrices: boolean, attendanceMode: "appointment" | "queue", customTemplate?: string, templateValues: Record<string, string> = {}) {
@@ -254,7 +278,7 @@ async function answerServices(admin: any, companyId: string, currency: string, i
     ? "\n\nPara entrar na fila, é necessário comparecer à barbearia. Nossa equipe fará seu cadastro presencialmente. 💈"
     : "\n\nSe quiser, posso te ajudar a agendar. 💈";
   const serviceList = lines.join("\n");
-  const customReply = !includePrices && customTemplate?.trim()
+  const customReply = customTemplate?.trim()
     ? renderBotTemplate(customTemplate, { ...templateValues, lista_servicos: serviceList })
     : (includePrices ? "Claro! Estes são os serviços e valores cadastrados:\n" : "Temos estes serviços disponíveis:\n") + serviceList;
   return customReply + nextStep;
@@ -331,7 +355,14 @@ export async function handleNaturalLanguageMessage(
 
   const intent = await classifyIntent(message, activeStep);
   if (context.attendanceMode === 'queue' && intent === "queue_status") {
-    const queueReply = await answerQueueStatus(admin, companyId);
+    const [configResult, companyResult] = await Promise.all([
+      admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle(),
+      admin.from("companies").select("name").eq("id", companyId).maybeSingle(),
+    ]);
+    if (configResult.error) throw configResult.error;
+    if (companyResult.error) throw companyResult.error;
+    const values = await getBotTemplateValues(admin, companyId, fromPhone, companyResult.data?.name ?? "nossa barbearia", state);
+    const queueReply = await answerQueueStatus(admin, companyId, configResult.data?.whatsapp?.templateBotQueueStatus, values);
     await sendReply(sessionId, fromPhone, queueReply);
     return { handled: true, intent, activeStep: null, selectedRowId: null };
   }
@@ -369,6 +400,8 @@ export async function handleNaturalLanguageMessage(
     return typeof configured === "string" && configured.trim() ? configured : fallback;
   };
   const values = await getBotTemplateValues(admin, companyId, fromPhone, company?.name ?? "nossa barbearia", state);
+  values.endereco = [company?.address, company?.city_state].filter(Boolean).join(" - ");
+  values.telefone = company?.phone ?? "";
 
   let reply = "";
   if (intent === "greeting") {
@@ -379,19 +412,21 @@ export async function handleNaturalLanguageMessage(
   } else if (intent === "thanks") {
     reply = renderBotTemplate(template("templateBotThanks", "Por nada! 😊 Se precisar de mais alguma coisa, é só chamar."), values);
   } else if (intent === "opening_hours") {
-    reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message);
+    reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message, template("templateBotOpeningHours", ""), values);
   } else if (intent === "services") {
     const servicesTemplate = typeof botConfig.templateBotServices === "string" && botConfig.templateBotServices.trim()
       ? botConfig.templateBotServices
       : "Estes são os serviços disponíveis na {{barbearia}}:\\n{{lista_servicos}}";
     reply = await answerServices(admin, companyId, company?.currency || "BRL", false, context.attendanceMode, servicesTemplate, values);
   } else if (intent === "prices") {
-    reply = await answerServices(admin, companyId, company?.currency || "BRL", true, context.attendanceMode);
+    reply = await answerServices(admin, companyId, company?.currency || "BRL", true, context.attendanceMode, template("templateBotPrices", ""), values);
   } else if (intent === "location") {
-    const address = [company?.address, company?.city_state].filter(Boolean).join(" - ");
-    reply = address
-      ? "Estamos em " + address + (company?.phone ? ". Se precisar, nosso telefone é " + company.phone + "." : ".") + " 😊"
-      : "Ainda não encontrei o endereço cadastrado. Posso pedir para a equipe te passar essa informação.";
+    const locationValues = {
+      ...values,
+      endereco: values.endereco || "Ainda não encontrei o endereço cadastrado. Posso pedir para a equipe te passar essa informação.",
+      telefone: values.telefone || "não informado",
+    };
+    reply = renderBotTemplate(template("templateBotLocation", "Estamos em {{endereco}}. Se precisar, nosso telefone é {{telefone}}. 😊"), locationValues);
   } else {
     const fallback = context.attendanceMode === 'queue'
       ? "Entendi! 😊 Posso te ajudar com informações da empresa, serviços, valores, endereço, funcionamento ou consulta da fila."
