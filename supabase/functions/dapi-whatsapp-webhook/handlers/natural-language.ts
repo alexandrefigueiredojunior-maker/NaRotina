@@ -17,6 +17,37 @@ function renderBotTemplate(template: string, values: Record<string, string>) {
   return Object.entries(values).reduce((message, [key, value]) => message.replaceAll(`{{${key}}}`, value), template).trim();
 }
 
+function dateLabel(value?: string) {
+  if (!value) return "";
+  const date = new Date(value + "T12:00:00.000Z");
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+}
+
+async function getBotTemplateValues(admin: any, companyId: string, fromPhone: string, companyName: string, state: Record<string, any>) {
+  const { data: clients, error } = await admin.from("clients")
+    .select("full_name,phone")
+    .eq("company_id", companyId);
+  if (error) throw error;
+  const client = (clients ?? []).find((item: any) =>
+    item.phone && phoneKey(String(item.phone)) === phoneKey(fromPhone)
+  );
+  const selectedSlot = state.selectedSlot ?? null;
+  return {
+    nome: String(state.clientName || client?.full_name || "cliente"),
+    barbearia: companyName || "nossa barbearia",
+    servico: String(state.serviceName || ""),
+    profissional: String(state.professionalName || ""),
+    data: dateLabel(state.selectedDate),
+    hora: String(selectedSlot?.label || "").slice(0, 5),
+    link_agendamento: "",
+  };
+}
+
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
@@ -305,8 +336,9 @@ export async function handleNaturalLanguageMessage(
     const configured = configRow?.whatsapp?.templateBotQueueBooking;
     const { data: companyRow, error: companyError } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
     if (companyError) throw companyError;
+    const values = await getBotTemplateValues(admin, companyId, fromPhone, companyRow?.name ?? "nossa barbearia", state);
     const reply = typeof configured === "string" && configured.trim()
-      ? renderBotTemplate(configured, { nome: "cliente", barbearia: companyRow?.name ?? "nossa barbearia", servico: "", profissional: "", data: "", hora: "", link_agendamento: "" })
+      ? renderBotTemplate(configured, values)
       : 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.';
     await sendReply(sessionId, fromPhone, reply);
     return { handled: true, intent, activeStep: null, selectedRowId: null };
@@ -330,15 +362,7 @@ export async function handleNaturalLanguageMessage(
     const configured = botConfig[key];
     return typeof configured === "string" && configured.trim() ? configured : fallback;
   };
-  const values = {
-    nome: "cliente",
-    barbearia: company?.name ?? "nossa barbearia",
-    servico: "",
-    profissional: "",
-    data: "",
-    hora: "",
-    link_agendamento: "",
-  };
+  const values = await getBotTemplateValues(admin, companyId, fromPhone, company?.name ?? "nossa barbearia", state);
 
   let reply = "";
   if (intent === "greeting") {
