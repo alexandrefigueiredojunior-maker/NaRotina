@@ -421,7 +421,7 @@ export async function handleNaturalLanguageMessage(
   } else if (intent === "services") {
     const servicesTemplate = typeof botConfig.templateBotServices === "string" && botConfig.templateBotServices.trim()
       ? botConfig.templateBotServices
-      : "Estes são os serviços disponíveis na {{barbearia}}:\\n{{lista_servicos}}";
+      : "Estes são os serviços disponíveis na {{barbearia}}:\n{{lista_servicos}}";
     reply = await answerServices(admin, companyId, company?.currency || "BRL", false, context.attendanceMode, servicesTemplate, values);
   } else if (intent === "prices") {
     reply = await answerServices(admin, companyId, company?.currency || "BRL", true, context.attendanceMode, template("templateBotPrices", ""), values);
