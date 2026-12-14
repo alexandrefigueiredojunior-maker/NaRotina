@@ -98,6 +98,7 @@ export const INITIAL_SETTINGS: CompanySettings = {
     templateBotThanks: 'Por nada! 😊 Se precisar de mais alguma coisa, é só chamar.',
     templateBotUnknown: 'Entendi! 😊 Posso te ajudar com agendamentos, serviços, valores, endereço ou horários de funcionamento. O que você gostaria de saber?',
     templateBotQueueBooking: 'Nosso atendimento é por fila presencial, sem agendamento pelo WhatsApp. 😊 Você pode consultar nossos serviços, valores, endereço e funcionamento por aqui.',
+    templateBotServices: 'Estes são os serviços disponíveis na {{barbearia}}:\n{{lista_servicos}}',
   },
   preferences: {
     defaultScheduleView: 'day',
