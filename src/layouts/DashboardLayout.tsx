@@ -161,7 +161,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             <div className="flex h-14 items-center justify-between px-4 border-b border-zinc-800">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-600/20 border border-amber-500/30 text-amber-400">
-                  <Scissors className="h-3.5 w-3.5" />
+                  <Clock className="h-3.5 w-3.5" />
                 </div>
                 <span className="font-display text-base font-semibold text-white">NaRotina</span>
               </div>
