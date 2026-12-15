@@ -3,7 +3,27 @@ import { clearBookingConversation, handleBookingFlow } from "./booking-flow.ts";
 import { handleNaturalLanguageMessage } from "./natural-language.ts";
 import { handleCancellationFlow } from "./cancellation-flow.ts";
 import { handleProfessionalMessage } from "./professional-flow.ts";
-import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
+function renderWhatsAppTemplate(template: string, values: Record<string, string>): string {
+  const normalizedValues = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key, String(value ?? "")]),
+  );
+  let rendered = template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) =>
+    Object.prototype.hasOwnProperty.call(normalizedValues, key) ? normalizedValues[key] : "",
+  );
+
+  const legacyAliases: Record<string, string> = {
+    cliente: normalizedValues.nome ?? "",
+    horario: normalizedValues.hora ?? "",
+    barbearia: normalizedValues.barbearia ?? "",
+    servico: normalizedValues.servico ?? "",
+    profissional: normalizedValues.profissional ?? "",
+    data: normalizedValues.data ?? "",
+  };
+  for (const [key, value] of Object.entries(legacyAliases)) {
+    rendered = rendered.replaceAll("{" + key + "}", value);
+  }
+  return rendered.trim();
+}
 
 
 const DEFAULT_AWAY_TEMPLATE = "Olá, {{nome}}! Obrigado por entrar em contato com a {{barbearia}}. No momento estamos fora do horário de atendimento. Nosso horário de funcionamento é:\n{{resumo_horarios}}. Assim que retornarmos, responderemos sua mensagem. 😊";
