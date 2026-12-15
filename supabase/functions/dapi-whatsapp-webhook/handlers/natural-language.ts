@@ -1,5 +1,25 @@
 import type { WebhookContext } from "./router.ts";
-import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
+function renderWhatsAppTemplate(template: string, values: Record<string, string>): string {
+  const normalizedValues = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key, String(value ?? "")]),
+  );
+  let rendered = template.replace(/\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}/g, (_match, key: string) =>
+    Object.prototype.hasOwnProperty.call(normalizedValues, key) ? normalizedValues[key] : "",
+  );
+
+  const legacyAliases: Record<string, string> = {
+    cliente: normalizedValues.nome ?? "",
+    horario: normalizedValues.hora ?? "",
+    barbearia: normalizedValues.barbearia ?? "",
+    servico: normalizedValues.servico ?? "",
+    profissional: normalizedValues.profissional ?? "",
+    data: normalizedValues.data ?? "",
+  };
+  for (const [key, value] of Object.entries(legacyAliases)) {
+    rendered = rendered.replaceAll("{" + key + "}", value);
+  }
+  return rendered.trim();
+}
 
 type Intent =
   | "greeting"
