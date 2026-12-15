@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Clock, Pencil, Phone, Plus, Trash2, UserRound } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { AccessRole, TeamMember, ProfessionalWorkScheduleDay, WorkScheduleShift } from '../types/domain';
+import { AccessRole, TeamMember, ProfessionalWorkScheduleDay, WorkScheduleShift, WorkScheduleDay } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
@@ -17,9 +17,16 @@ const WEEKDAYS = [
   { dayIndex: 0, label: 'Domingo' },
 ];
 
-function defaultSchedule(): ProfessionalWorkScheduleDay[] {
+function isValidTimeRange(startTime: string, endTime: string): boolean {
+  return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime)
+    && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime)
+    && startTime < endTime;
+}
+
+function defaultSchedule(openingHours: WorkScheduleDay[]): ProfessionalWorkScheduleDay[] {
   return WEEKDAYS.map((day) => {
-    const shifts = day.dayIndex === 0 ? [] : [{ startTime: '09:00', endTime: '20:00' }];
+    const opening = openingHours.find((item) => item.dayIndex === day.dayIndex && item.active && isValidTimeRange(item.startTime, item.endTime));
+    const shifts = opening ? [{ startTime: opening.startTime, endTime: opening.endTime }] : [];
     return { ...day, active: shifts.length > 0, startTime: shifts[0]?.startTime ?? '', endTime: shifts[0]?.endTime ?? '', shifts };
   });
 }
@@ -43,7 +50,7 @@ function normalizeSchedule(schedule?: ProfessionalWorkScheduleDay[]): Profession
 }
 
 export function TeamPage() {
-  const { team, services, saveTeamMember, toggleTeamMemberActive, currentUser, permissions } = useApp();
+  const { team, services, settings, saveTeamMember, toggleTeamMemberActive, currentUser, permissions } = useApp();
   const [roleFilter, setRoleFilter] = useState<'all' | AccessRole>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TeamMember | null>(null);
@@ -51,9 +58,16 @@ export function TeamPage() {
   const [phone, setPhone] = useState('');
   const [commission, setCommission] = useState('50');
   const [serviceIds, setServiceIds] = useState<string[]>([]);
-  const [workSchedule, setWorkSchedule] = useState<ProfessionalWorkScheduleDay[]>(defaultSchedule);
+  const [workSchedule, setWorkSchedule] = useState<ProfessionalWorkScheduleDay[]>(() => defaultSchedule(settings.openingHours));
   const [active, setActive] = useState(true);
   const [scheduleError, setScheduleError] = useState('');
+
+  const configuredOpeningHours = useMemo(
+    () => settings.openingHours.filter((day) => day.active && isValidTimeRange(day.startTime, day.endTime)),
+    [settings.openingHours]
+  );
+  const hasConfiguredOpeningHours = configuredOpeningHours.length > 0
+    && settings.openingHours.every((day) => !day.active || isValidTimeRange(day.startTime, day.endTime));
 
   const filteredTeam = useMemo(() => roleFilter === 'all' ? team : team.filter((m) => m.role === roleFilter), [team, roleFilter]);
 
@@ -73,7 +87,7 @@ export function TeamPage() {
       setPhone('');
       setCommission('50');
       setServiceIds(services.filter((s) => s.active).map((s) => s.id));
-      setWorkSchedule(defaultSchedule());
+      setWorkSchedule(defaultSchedule(settings.openingHours));
       setActive(true);
     }
     setModalOpen(true);
@@ -117,12 +131,28 @@ export function TeamPage() {
   });
 
   const validateSchedule = () => {
+    if (!hasConfiguredOpeningHours) {
+      setScheduleError('Configure primeiro os horários de funcionamento da barbearia para cadastrar os horários dos profissionais.');
+      return false;
+    }
+
     for (const day of workSchedule) {
+      if (!day.shifts.length) continue;
+      const opening = configuredOpeningHours.find((item) => item.dayIndex === day.dayIndex);
+      if (!opening) {
+        setScheduleError(`${day.label}: a barbearia está fechada nesse dia. Remova o turno do profissional ou configure o funcionamento da barbearia.`);
+        return false;
+      }
+
       const sorted = [...day.shifts].sort((a, b) => a.startTime.localeCompare(b.startTime));
       for (let index = 0; index < sorted.length; index += 1) {
         const shift = sorted[index];
-        if (!shift.startTime || !shift.endTime || shift.startTime >= shift.endTime) {
+        if (!isValidTimeRange(shift.startTime, shift.endTime)) {
           setScheduleError(`Confira os horários de ${day.label}: a saída precisa ser posterior à entrada.`);
+          return false;
+        }
+        if (shift.startTime < opening.startTime || shift.endTime > opening.endTime) {
+          setScheduleError(`O turno ${shift.startTime}–${shift.endTime} de ${day.label} está fora do funcionamento da barbearia (${opening.startTime}–${opening.endTime}). Ajuste para continuar.`);
           return false;
         }
         if (index > 0 && sorted[index - 1].endTime > shift.startTime) {
@@ -136,8 +166,12 @@ export function TeamPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !validateSchedule()) return;
-    const normalizedSchedule = workSchedule.map((day) => {
+    if (!name.trim()) return;
+    if (hasConfiguredOpeningHours && !validateSchedule()) return;
+    const scheduleToSave = hasConfiguredOpeningHours
+      ? workSchedule
+      : editing?.workSchedule ?? defaultSchedule([]);
+    const normalizedSchedule = scheduleToSave.map((day) => {
       const shifts = [...day.shifts].sort((a, b) => a.startTime.localeCompare(b.startTime));
       return { ...day, active: shifts.length > 0, shifts, startTime: shifts[0]?.startTime ?? '', endTime: shifts[shifts.length - 1]?.endTime ?? '' };
     });
@@ -252,7 +286,12 @@ export function TeamPage() {
               <h3 className="text-sm font-semibold text-zinc-900">Grade de trabalho semanal</h3>
               <p className="mt-1 text-xs leading-relaxed text-zinc-500">Defina os turnos de cada dia. Você pode adicionar quantos intervalos de trabalho precisar; horários entre turnos ficam indisponíveis para agendamento.</p>
             </div>
-            <div className="space-y-3">
+            {!hasConfiguredOpeningHours ? (
+              <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+                Configure primeiro os horários de funcionamento da barbearia em <strong>Configurações → Horários de funcionamento</strong>. Enquanto isso, o preenchimento dos horários dos profissionais ficará bloqueado.
+              </div>
+            ) : null}
+            <fieldset disabled={!hasConfiguredOpeningHours} className="space-y-3 disabled:cursor-not-allowed disabled:opacity-60">
               {workSchedule.map((day) => (
                 <div key={day.dayIndex} className="rounded-lg border border-zinc-200 bg-white p-3">
                   <div className="flex items-center justify-between gap-3">
@@ -282,7 +321,7 @@ export function TeamPage() {
                   ) : null}
                 </div>
               ))}
-            </div>
+            </fieldset>
             {scheduleError ? <p role="alert" className="mt-3 rounded-md bg-red-50 p-2.5 text-xs text-red-700">{scheduleError}</p> : null}
           </section>
 
