@@ -18,8 +18,8 @@ const WEEKDAYS = [
 ];
 
 function isValidTimeRange(startTime: string, endTime: string): boolean {
-  return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime)
-    && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime)
+  return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(startTime)
+    && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(endTime)
     && startTime < endTime;
 }
 
