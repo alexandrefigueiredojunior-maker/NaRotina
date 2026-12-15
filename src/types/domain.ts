@@ -253,6 +253,7 @@ export interface WhatsAppSettings {
   templateBotLocation: string;
   templateBotOpeningHours: string;
   templateBotQueueStatus: string;
+  templateBotAway: string;
 }
 
 export interface SystemPreferencesSettings {

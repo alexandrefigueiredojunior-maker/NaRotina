@@ -3,6 +3,118 @@ import { clearBookingConversation, handleBookingFlow } from "./booking-flow.ts";
 import { handleNaturalLanguageMessage } from "./natural-language.ts";
 import { handleCancellationFlow } from "./cancellation-flow.ts";
 import { handleProfessionalMessage } from "./professional-flow.ts";
+import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
+
+
+const DEFAULT_AWAY_TEMPLATE = "Olá, {{nome}}! Obrigado por entrar em contato com a {{barbearia}}. No momento estamos fora do horário de atendimento. Nosso horário de funcionamento é:\\n{{resumo_horarios}}. Assim que retornarmos, responderemos sua mensagem. 😊";
+
+const WEEKDAY_NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+function getLocalBusinessTime(timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    weekday: weekdays[values.weekday] ?? new Date().getUTCDay(),
+    minutes: Number(values.hour) * 60 + Number(values.minute),
+  };
+}
+
+function timeToMinutes(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\\d{2}:\\d{2}/.test(value)) return null;
+  const [hours, minutes] = value.slice(0, 5).split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function formatBusinessHours(rows: any[]) {
+  if (!rows.length) return "Consulte nossos canais para confirmar os horários.";
+  return rows.map((row) => {
+    const day = WEEKDAY_NAMES[Number(row.weekday)] ?? "Dia";
+    if (!row.is_open) return day + ": fechado";
+    const start = String(row.opens_at ?? "").slice(0, 5);
+    const end = String(row.closes_at ?? "").slice(0, 5);
+    let line = day + ": " + start + " às " + end;
+    if (row.break_starts_at && row.break_ends_at) {
+      line += " (intervalo das " + String(row.break_starts_at).slice(0, 5) + " às " + String(row.break_ends_at).slice(0, 5) + ")";
+    }
+    return line;
+  }).join("\\n");
+}
+
+async function sendAwayMessageIfClosed(
+  admin: any,
+  companyId: string,
+  sessionId: string,
+  phone: string,
+): Promise<boolean> {
+  const [companyResult, hoursResult, settingsResult, clientsResult] = await Promise.all([
+    admin.from("companies").select("name,timezone").eq("id", companyId).maybeSingle(),
+    admin.from("business_hours").select("weekday,is_open,opens_at,closes_at,break_starts_at,break_ends_at").eq("company_id", companyId).order("weekday"),
+    admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle(),
+    admin.from("clients").select("full_name,phone").eq("company_id", companyId),
+  ]);
+  for (const result of [companyResult, hoursResult, settingsResult, clientsResult]) {
+    if (result.error) throw result.error;
+  }
+
+  const timezone = companyResult.data?.timezone || "America/Sao_Paulo";
+  const local = getLocalBusinessTime(timezone);
+  const today = (hoursResult.data ?? []).find((row: any) => Number(row.weekday) === local.weekday);
+
+  // Sem horários cadastrados, não presumimos que a empresa esteja fechada.
+  if (!today) return false;
+
+  let isOpen = false;
+  if (today.is_open) {
+    const opensAt = timeToMinutes(today.opens_at);
+    const closesAt = timeToMinutes(today.closes_at);
+    const breakStartsAt = timeToMinutes(today.break_starts_at);
+    const breakEndsAt = timeToMinutes(today.break_ends_at);
+    isOpen = opensAt !== null && closesAt !== null && local.minutes >= opensAt && local.minutes < closesAt;
+    if (isOpen && breakStartsAt !== null && breakEndsAt !== null &&
+      local.minutes >= breakStartsAt && local.minutes < breakEndsAt) {
+      isOpen = false;
+    }
+  }
+  if (isOpen) return false;
+
+  const client = (clientsResult.data ?? []).find((item: any) =>
+    item.phone && normalizePhone(String(item.phone)) === normalizePhone(phone)
+  );
+  const template = settingsResult.data?.whatsapp?.templateBotAway;
+  const configuredTemplate = typeof template === "string" && template.trim()
+    ? template
+    : DEFAULT_AWAY_TEMPLATE;
+  const text = renderWhatsAppTemplate(configuredTemplate, {
+    nome: String(client?.full_name || "Olá"),
+    barbearia: String(companyResult.data?.name || "nossa barbearia"),
+    resumo_horarios: formatBusinessHours(hoursResult.data ?? []),
+  });
+
+  const apiKey = Deno.env.get("DAPI_API_KEY") ?? "";
+  if (!apiKey) {
+    console.error("[whatsapp-away] DAPI_API_KEY não configurada");
+    return false;
+  }
+  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+  const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
+    method: "POST",
+    headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ sessionId, to: phone.replace(/\\D/g, ""), text }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) {
+    console.error("[whatsapp-away] envio recusado", { status: response.status });
+    return false;
+  }
+  return true;
+}
 
 function normalizePhone(value: string) {
   let digits = value.replace(/\D/g, "");
@@ -159,17 +271,28 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
 
   let confirmationResult = "not-applicable";
   let professionalMatched = false;
+  let awayMessageSent = false;
 
   if (context.attendanceMode === 'queue' && event === 'messages.received' && !fromMe && !isGroup && fromPhone && messageText) {
-    const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
-    confirmationResult = naturalResult.handled ? 'queue-mode:' + naturalResult.intent : 'queue-mode-ignored';
+    awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    if (awayMessageSent) {
+      confirmationResult = 'away-message';
+    } else {
+      const naturalResult = await handleNaturalLanguageMessage(context, fromPhone, messageText);
+      confirmationResult = naturalResult.handled ? 'queue-mode:' + naturalResult.intent : 'queue-mode-ignored';
+    }
   } else if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && fromPhone) {
     const professionalResult = await handleProfessionalMessage(context, fromPhone, messageText, selectedRowId);
     professionalMatched = professionalResult.matched;
     if (professionalMatched) confirmationResult = "professional:" + professionalResult.result;
   }
 
-  if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && !professionalMatched) {
+  if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && !professionalMatched && fromPhone && messageText) {
+    awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    if (awayMessageSent) confirmationResult = 'away-message';
+  }
+
+  if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && !professionalMatched && !awayMessageSent) {
     if (selectedRowId) {
       confirmationResult = selectedRowId.startsWith("cancel_")
         ? await handleCancellationFlow(context, fromPhone, null, selectedRowId) ?? "cancellation-choice-ignored"
