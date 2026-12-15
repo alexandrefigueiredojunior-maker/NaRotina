@@ -102,11 +102,11 @@ async function sendAwayMessageIfClosed(
     console.error("[whatsapp-away] DAPI_API_KEY não configurada");
     return false;
   }
-  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\\/$/, "");
+  const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
   const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
     method: "POST",
     headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sessionId, to: phone.replace(/\\D/g, ""), text }),
+    body: JSON.stringify({ sessionId, to: phone.replace(/\D/g, ""), text }),
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) {
