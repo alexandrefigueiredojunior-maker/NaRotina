@@ -3,7 +3,7 @@ function renderWhatsAppTemplate(template: string, values: Record<string, string>
   const normalizedValues = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [key, String(value ?? "")]),
   );
-  let rendered = template.replace(/\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}/g, (_match, key: string) =>
+  let rendered = template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) =>
     Object.prototype.hasOwnProperty.call(normalizedValues, key) ? normalizedValues[key] : "",
   );
 
