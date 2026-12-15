@@ -548,6 +548,7 @@ export function SettingsPage() {
                 ['templateBotLocation', 'Quando o cliente pergunta o endereço', 'Use {{endereco}} e {{telefone}} para inserir os dados cadastrados.'],
                 ['templateBotOpeningHours', 'Quando o cliente pergunta sobre funcionamento', 'Use {{resumo_horarios}} para inserir os horários encontrados.'],
                 ['templateBotQueueStatus', 'Quando o cliente consulta a fila', 'Use {{resumo_fila}} para inserir a quantidade de pessoas e a estimativa de espera.'],
+                ['templateBotAway', 'Mensagem de ausência / fora do horário', 'Enviada automaticamente quando um cliente entrar em contato enquanto a barbearia estiver fechada. Você pode usar {{nome}}, {{barbearia}} e {{resumo_horarios}}.'],
               ] as const).map(([key, label, description]) => (
                 <div key={key} className="space-y-2">
                   <label className="block text-xs font-semibold text-zinc-800">{label}</label>
@@ -565,7 +566,7 @@ export function SettingsPage() {
                     {BOT_WHATSAPP_VARIABLES.filter((variable) =>
                       variable.value !== '{{lista_servicos}}' &&
                       variable.value !== '{{link_agendamento}}' &&
-                      (variable.value !== '{{resumo_horarios}}' || key === 'templateBotOpeningHours') &&
+                      (variable.value !== '{{resumo_horarios}}' || key === 'templateBotOpeningHours' || key === 'templateBotAway') &&
                       (variable.value !== '{{resumo_fila}}' || key === 'templateBotQueueStatus')
                     ).map((variable) => (
                       <button
