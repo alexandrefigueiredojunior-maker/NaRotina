@@ -6,7 +6,7 @@ import { handleProfessionalMessage } from "./professional-flow.ts";
 import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
 
 
-const DEFAULT_AWAY_TEMPLATE = "Olá, {{nome}}! Obrigado por entrar em contato com a {{barbearia}}. No momento estamos fora do horário de atendimento. Nosso horário de funcionamento é:\\n{{resumo_horarios}}. Assim que retornarmos, responderemos sua mensagem. 😊";
+const DEFAULT_AWAY_TEMPLATE = "Olá, {{nome}}! Obrigado por entrar em contato com a {{barbearia}}. No momento estamos fora do horário de atendimento. Nosso horário de funcionamento é:\n{{resumo_horarios}}. Assim que retornarmos, responderemos sua mensagem. 😊";
 
 const WEEKDAY_NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
@@ -27,7 +27,7 @@ function getLocalBusinessTime(timezone: string) {
 }
 
 function timeToMinutes(value: unknown): number | null {
-  if (typeof value !== "string" || !/^\\d{2}:\\d{2}/.test(value)) return null;
+  if (typeof value !== "string" || !/^\d{2}:\d{2}/.test(value)) return null;
   const [hours, minutes] = value.slice(0, 5).split(":").map(Number);
   return hours * 60 + minutes;
 }
@@ -44,7 +44,7 @@ function formatBusinessHours(rows: any[]) {
       line += " (intervalo das " + String(row.break_starts_at).slice(0, 5) + " às " + String(row.break_ends_at).slice(0, 5) + ")";
     }
     return line;
-  }).join("\\n");
+  }).join("\n");
 }
 
 async function sendAwayMessageIfClosed(
