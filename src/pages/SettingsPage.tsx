@@ -429,7 +429,7 @@ export function SettingsPage() {
           {activeTab === 'whatsapp' ? (
             <div className="space-y-6">
               <div className="border-b border-zinc-200 pb-4">
-                <h2 className="text-base font-semibold text-zinc-900">WhatsApp da barbearia</h2>
+                <h2 className="text-base font-semibold text-zinc-900">WhatsApp</h2>
               </div>
 
               <WhatsAppConnectionPanel companyId={currentUser.companyId} />
@@ -593,9 +593,6 @@ export function SettingsPage() {
                   </div>
                 </div>
               ))}
-              <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-800">
-                As alterações são salvas junto das configurações da barbearia e não afetam as mensagens de outras unidades.
-              </p>
             </div>
           ) : null}
 
@@ -650,14 +647,6 @@ export function SettingsPage() {
                 <span>Exibir agendamentos cancelados na grade da agenda</span>
               </label>
 
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 space-y-1.5">
-                <p className="text-xs font-semibold text-zinc-900">
-                  Conexão de conta
-                </p>
-                <p className="text-xs text-zinc-600">
-                  Autenticação Supabase ativa. Os módulos de agenda, clientes, serviços e caixa ainda serão conectados ao banco de dados.
-                </p>
-              </div>
             </div>
           ) : null}
         </section>
