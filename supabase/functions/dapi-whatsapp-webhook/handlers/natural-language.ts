@@ -103,7 +103,11 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
 
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
   const prompt = [
-    "Classifique a intenção da mensagem de um cliente de uma barbearia.",
+    "Classifique a intenção da mensagem de um cliente de uma barbearia. Interprete o significado, não exija correspondência literal com frases formais.",
+    "Reconheça linguagem informal de WhatsApp, abreviações, erros de digitação, letras repetidas e variações fonéticas.",
+    "Saudações incluem: oi, oii, oiii, oie, oiee, olá, olaaa, eai, e aí, opa, bom dia, boa tarde e boa noite, mesmo com pontuação ou letras repetidas.",
+    "Exemplos: 'oii' => greeting; 'eaiii' => greeting; 'tudo bem?' => greeting; 'tem gente esperando?' => queue_status; 'como tá a fila?' => queue_status; 'quanto tá o corte?' => prices; 'vocês tão abertos?' => opening_hours; 'abre amanhã?' => opening_hours.",
+    "Se a mensagem for apenas uma saudação informal, classifique como greeting, nunca unknown."
     "Responda somente JSON válido no formato {\"intent\":\"...\"}.",
     "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, queue_status, booking, cancellation, unknown.",
     "Perguntas sobre fila presencial, pessoas aguardando, tempo de espera, vez do cliente ou situação da fila são queue_status.",
@@ -137,8 +141,17 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     const output = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "";
     const parsed = JSON.parse(output);
     const allowed: Intent[] = ["greeting", "thanks", "opening_hours", "services", "prices", "location", "queue_status", "booking", "cancellation", "unknown"];
-    if (parsed.intent === "unknown") return fallbackIntent(message);
-    return allowed.includes(parsed.intent) ? parsed.intent : fallbackIntent(message);
+    if (parsed.intent === "unknown") {
+      const fallback = fallbackIntent(message);
+      console.info("[whatsapp-intent] Gemini returned unknown; fallback used", { fallback });
+      return fallback;
+    }
+    if (allowed.includes(parsed.intent)) {
+      console.info("[whatsapp-intent] Gemini classified", { intent: parsed.intent });
+      return parsed.intent;
+    }
+    console.warn("[whatsapp-intent] Gemini returned invalid intent; fallback used");
+    return fallbackIntent(message);
   } catch (error) {
     console.error("[whatsapp-intent] classification fallback", error instanceof Error ? error.message : String(error));
     return fallbackIntent(message);
