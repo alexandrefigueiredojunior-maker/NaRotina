@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const companyId = String(body.companyId ?? "");
     const action = String(body.action ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "connect", "disconnect", "send", "configure_webhook"].includes(action)) {
+    if (!/^[0-9a-f-]{36}$/i.test(companyId) || !["status", "qr", "connect", "disconnect", "send", "configure_webhook", "list_groups"].includes(action)) {
       return json({ error: "Solicitação inválida." }, 400);
     }
 
@@ -115,6 +115,46 @@ Deno.serve(async (req: Request) => {
 
     const baseUrl = (Deno.env.get("DAPI_BASE_URL") ?? "https://api.d-api.cloud").replace(/\/$/, "");
     const sessionId = encodeURIComponent(integration.instance_name);
+
+    if (action === "list_groups") {
+      if (integration.status !== "connected") {
+        return json({ error: "Conecte o WhatsApp antes de buscar os grupos." }, 409);
+      }
+
+      const response = await fetch(`${baseUrl}/api/v1/groups/list?sessionId=${sessionId}`, {
+        method: "GET",
+        headers: { Authorization: dapiKey, Accept: "application/json", "Cache-Control": "no-cache" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await readProviderPayload(response);
+      if (!response.ok) {
+        console.error("[dapi-whatsapp] list groups failed", { status: response.status, companyId });
+        return json({
+          error: response.status === 404 || response.status === 405
+            ? "A listagem de grupos não está disponível para esta conexão da D-API. Ela requer uma conexão não oficial por QR Code."
+            : "A D-API não conseguiu listar os grupos desta conexão.",
+          providerStatus: response.status,
+        }, 502);
+      }
+
+      const candidates = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.groups)
+            ? payload.groups
+            : Array.isArray(payload?.data?.groups)
+              ? payload.data.groups
+              : [];
+      const groups = candidates.map((group: any) => {
+        const id = String(group?.id ?? group?.groupId ?? group?.jid ?? "").trim();
+        const name = String(group?.name ?? group?.subject ?? group?.groupName ?? id).trim();
+        return { id, name };
+      }).filter((group: { id: string; name: string }) => group.id.endsWith("@g.us"));
+
+      return json({ groups });
+    }
 
     if (action === "send") {
       const to = String(body.to ?? "").replace(/\D/g, "");
