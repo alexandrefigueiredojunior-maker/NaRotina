@@ -1,5 +1,25 @@
 import type { WebhookContext } from "./router.ts";
-import { renderWhatsAppTemplate } from "../../_shared/whatsapp-templates.ts";
+function renderWhatsAppTemplate(template: string, values: Record<string, string>): string {
+  const normalizedValues = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key, String(value ?? "")]),
+  );
+  let rendered = template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) =>
+    Object.prototype.hasOwnProperty.call(normalizedValues, key) ? normalizedValues[key] : "",
+  );
+
+  const legacyAliases: Record<string, string> = {
+    cliente: normalizedValues.nome ?? "",
+    horario: normalizedValues.hora ?? "",
+    barbearia: normalizedValues.barbearia ?? "",
+    servico: normalizedValues.servico ?? "",
+    profissional: normalizedValues.profissional ?? "",
+    data: normalizedValues.data ?? "",
+  };
+  for (const [key, value] of Object.entries(legacyAliases)) {
+    rendered = rendered.replaceAll("{" + key + "}", value);
+  }
+  return rendered.trim();
+}
 
 type Intent =
   | "greeting"
@@ -133,7 +153,7 @@ async function sendReply(sessionId: string, phone: string, text: string) {
     const response = await fetch(baseUrl + "/api/v1/messages/send/text", {
       method: "POST",
       headers: { Authorization: apiKey, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ sessionId, to: phone.replace(/\D/g, ""), text }),
+      body: JSON.stringify({ sessionId, to: phone.endsWith("@g.us") ? phone : phone.replace(/\D/g, ""), text }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) console.error("[whatsapp-intent] reply rejected", { status: response.status });
@@ -211,6 +231,43 @@ async function answerOpeningHours(admin: any, companyId: string, timezone: strin
     : day !== null ? summary : "Nosso horário de funcionamento é:\n" + summary;
 }
 
+async function getCurrentBusinessHoursStatus(admin: any, companyId: string, timezone: string): Promise<{ isOpen: boolean; hours: string } | null> {
+  const { data, error } = await admin.from("business_hours")
+    .select("weekday,is_open,opens_at,closes_at,break_starts_at,break_ends_at")
+    .eq("company_id", companyId);
+  if (error) throw error;
+  if (!data?.length) return null;
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone || "America/Sao_Paulo",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const weekday = weekdays[values.weekday];
+  const nowMinutes = Number(values.hour) * 60 + Number(values.minute);
+  const today = data.find((row: any) => Number(row.weekday) === weekday);
+  if (!today || !today.is_open) return { isOpen: false, hours: "não há atendimento hoje" };
+
+  const toMinutes = (value: unknown): number | null => {
+    if (typeof value !== "string" || !/^\d{2}:\d{2}/.test(value)) return null;
+    const [h, m] = value.slice(0, 5).split(":").map(Number);
+    return h * 60 + m;
+  };
+  const opens = toMinutes(today.opens_at);
+  const closes = toMinutes(today.closes_at);
+  if (opens === null || closes === null) return null;
+  const breakStart = toMinutes(today.break_starts_at);
+  const breakEnd = toMinutes(today.break_ends_at);
+  const inBreak = breakStart !== null && breakEnd !== null && nowMinutes >= breakStart && nowMinutes < breakEnd;
+  const isOpen = nowMinutes >= opens && nowMinutes < closes && !inBreak;
+  const hours = String(today.opens_at).slice(0, 5) + " às " + String(today.closes_at).slice(0, 5);
+  return { isOpen, hours: inBreak ? "em intervalo; retorno às " + String(today.break_ends_at).slice(0, 5) : hours };
+}
+
 async function answerQueueStatus(admin: any, companyId: string, customTemplate?: string, templateValues: Record<string, string> = {}) {
   const { data, error } = await admin.from("walk_in_queue")
     .select("status,duration_minutes_snapshot,checked_in_at")
@@ -228,7 +285,7 @@ async function answerQueueStatus(admin: any, companyId: string, customTemplate?:
     total + Math.max(0, Number(item.duration_minutes_snapshot) || 0), 0);
 
   if (!entries.length) {
-    const summary = "No momento, não há clientes aguardando na fila. Você pode vir até a barbearia para receber atendimento.";
+    const summary = "No momento, não há clientes registrados aguardando na fila.";
     return customTemplate?.trim()
       ? renderBotTemplate(customTemplate, { ...templateValues, resumo_fila: summary, pessoas_aguardando: "0", pessoas_chamadas: "0", atendimentos_em_andamento: "0", tempo_estimado: "0 minutos" })
       : summary + " 😊";
@@ -293,19 +350,29 @@ export async function handleNaturalLanguageMessage(
   context: WebhookContext,
   fromPhone: string,
   message: string,
+  options: { isGroup?: boolean } = {},
 ): Promise<{ handled: boolean; intent: Intent; activeStep: string | null; selectedRowId: string | null }> {
   const { admin, companyId, sessionId } = context;
   const key = phoneKey(fromPhone);
-  const { data: conversation, error: conversationError } = await admin.from("whatsapp_booking_conversations")
-    .select("step,context")
-    .eq("company_id", companyId)
-    .eq("phone_key", key)
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
+  const { data: conversation, error: conversationError } = options.isGroup
+    ? { data: null, error: null }
+    : await admin.from("whatsapp_booking_conversations")
+      .select("step,context")
+      .eq("company_id", companyId)
+      .eq("phone_key", key)
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
   if (conversationError) throw conversationError;
-  const activeStep = context.attendanceMode === 'queue' ? null : conversation?.step ? String(conversation.step) : null;
+  const activeStep = options.isGroup || context.attendanceMode === 'queue'
+    ? null
+    : conversation?.step ? String(conversation.step) : null;
   const state = (conversation?.context ?? {}) as Record<string, any>;
   const text = normalize(message);
+
+  if (options.isGroup && (text === "sim" || text === "nao")) {
+    await sendReply(sessionId, fromPhone, "Respostas SIM/NÃO não confirmam nem cancelam agendamentos em grupos. Para tratar um horário, fale diretamente com a barbearia no privado. 😊");
+    return { handled: true, intent: "unknown", activeStep: null, selectedRowId: null };
+  }
 
   // SIM/NÃO são respostas transacionais: só pertencem ao fluxo guiado
   // quando há uma conversa aguardando a confirmação do novo agendamento.
@@ -359,13 +426,40 @@ export async function handleNaturalLanguageMessage(
   }
 
   const intent = await classifyIntent(message, activeStep);
+
+  if (options.isGroup && (intent === "booking" || intent === "cancellation")) {
+    const privateReply = context.attendanceMode === "queue"
+      ? "Nosso atendimento é por fila presencial e não realizamos agendamentos ou cancelamentos pelo WhatsApp. Você pode consultar os serviços, valores e a fila por aqui. 😊"
+      : "Para agendar ou cancelar, fale com a barbearia em uma conversa privada no WhatsApp. Assim conseguimos localizar o cadastro correto com segurança. 😊";
+    await sendReply(sessionId, fromPhone, privateReply);
+    return { handled: true, intent, activeStep: null, selectedRowId: null };
+  }
+
   if (context.attendanceMode === 'queue' && intent === "queue_status") {
     const [configResult, companyResult] = await Promise.all([
       admin.from("company_settings").select("whatsapp").eq("company_id", companyId).maybeSingle(),
-      admin.from("companies").select("name").eq("id", companyId).maybeSingle(),
+      admin.from("companies").select("name,timezone").eq("id", companyId).maybeSingle(),
     ]);
     if (configResult.error) throw configResult.error;
     if (companyResult.error) throw companyResult.error;
+    const businessStatus = await getCurrentBusinessHoursStatus(
+      admin,
+      companyId,
+      companyResult.data?.timezone || "America/Sao_Paulo",
+    );
+
+    // Fora do expediente, não divulgar a fila como se estivesse em atendimento.
+    // Enviar somente uma resposta de estabelecimento fechado.
+    if (businessStatus && !businessStatus.isOpen) {
+      const closedReply = businessStatus.hours.startsWith("não há atendimento")
+        ? "Estamos fechados hoje. A consulta da fila fica disponível durante o horário de atendimento."
+        : businessStatus.hours.startsWith("em intervalo")
+          ? "Estamos em intervalo no momento. " + businessStatus.hours + ". A consulta da fila estará disponível quando o atendimento retornar."
+          : "Estamos fechados no momento. Hoje nosso horário de atendimento é das " + businessStatus.hours + ". A consulta da fila fica disponível durante o expediente.";
+      await sendReply(sessionId, fromPhone, closedReply);
+      return { handled: true, intent, activeStep: null, selectedRowId: null };
+    }
+
     const values = await getBotTemplateValues(admin, companyId, fromPhone, companyResult.data?.name ?? "nossa barbearia", state);
     const queueReply = await answerQueueStatus(admin, companyId, configResult.data?.whatsapp?.templateBotQueueStatus, values);
     await sendReply(sessionId, fromPhone, queueReply);
