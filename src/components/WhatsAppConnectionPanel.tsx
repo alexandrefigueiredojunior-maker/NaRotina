@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, QrCode, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { CheckCircle2, QrCode, RefreshCw, Wifi, WifiOff, Users } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 type ConnectionStatus = 'not_connected' | 'connecting' | 'connected' | 'disconnected' | 'logged_out' | 'error';
@@ -13,7 +13,25 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
   error: 'Falha ao consultar conexão',
 };
 
-export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
+type WhatsAppGroup = { id: string; name: string };
+
+type WhatsAppConnectionPanelProps = {
+  companyId: string;
+  groupAttendanceEnabled: boolean;
+  selectedGroupId: string;
+  selectedGroupName: string;
+  onGroupAttendanceEnabledChange: (enabled: boolean) => void;
+  onGroupSelect: (group: WhatsAppGroup | null) => void;
+};
+
+export function WhatsAppConnectionPanel({
+  companyId,
+  groupAttendanceEnabled,
+  selectedGroupId,
+  selectedGroupName,
+  onGroupAttendanceEnabledChange,
+  onGroupSelect,
+}: WhatsAppConnectionPanelProps) {
   const [status, setStatus] = useState<ConnectionStatus>('error');
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [phone, setPhone] = useState('');
@@ -22,10 +40,12 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
   const [qrLoading, setQrLoading] = useState(false);
   const [disconnectLoading, setDisconnectLoading] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groups, setGroups] = useState<WhatsAppGroup[]>([]);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'configure_webhook', extra: Record<string, string> = {}) => {
+  const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'configure_webhook' | 'list_groups', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
     const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
       body: { action, companyId, ...extra },
@@ -91,6 +111,26 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
       setError(err instanceof Error ? err.message : 'Não foi possível atualizar o webhook.');
     } finally {
       setWebhookLoading(false);
+    }
+  };
+
+  const fetchGroups = async () => {
+    setGroupsLoading(true);
+    setError('');
+    setFeedback('');
+    try {
+      const data = await call('list_groups');
+      const nextGroups = Array.isArray(data.groups)
+        ? data.groups.filter((group: any) => typeof group.id === 'string' && group.id.endsWith('@g.us'))
+        : [];
+      setGroups(nextGroups);
+      setFeedback(nextGroups.length
+        ? `${nextGroups.length} grupo(s) encontrado(s). Escolha o grupo que poderá receber respostas do robô.`
+        : 'Nenhum grupo foi encontrado nesta conexão. Confira se o WhatsApp está conectado e se a sessão D-API usa conexão por QR Code.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível buscar os grupos do WhatsApp.');
+    } finally {
+      setGroupsLoading(false);
     }
   };
 
@@ -201,6 +241,77 @@ export function WhatsAppConnectionPanel({ companyId }: { companyId: string }) {
         <>
           <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             <CheckCircle2 className="h-4 w-4 shrink-0" /> Este WhatsApp está conectado.
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3">
+            <div className="flex items-start gap-2">
+              <Users className="mt-0.5 h-4 w-4 shrink-0 text-zinc-600" />
+              <div>
+                <p className="text-sm font-semibold text-zinc-900">Atendimento em grupo</p>
+                <p className="text-xs leading-5 text-zinc-500">
+                  Escolha um grupo do qual este WhatsApp participa. O robô só responderá às mensagens desse grupo; os outros grupos serão ignorados.
+                </p>
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-zinc-800">
+              <input
+                type="checkbox"
+                checked={groupAttendanceEnabled}
+                onChange={(event) => onGroupAttendanceEnabledChange(event.target.checked)}
+                className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+              />
+              Ativar respostas do robô em um grupo
+            </label>
+
+            {groupAttendanceEnabled ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => void fetchGroups()}
+                  disabled={groupsLoading}
+                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${groupsLoading ? 'animate-spin' : ''}`} />
+                  {groupsLoading ? 'Buscando grupos...' : 'Buscar grupos do WhatsApp'}
+                </button>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-700">Grupo autorizado</label>
+                  <select
+                    value={selectedGroupId}
+                    onChange={(event) => {
+                      const selected = groups.find((group) => group.id === event.target.value);
+                      onGroupSelect(selected ?? null);
+                    }}
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+                  >
+                    <option value="">Selecione um grupo...</option>
+                    {selectedGroupId && !groups.some((group) => group.id === selectedGroupId) ? (
+                      <option value={selectedGroupId}>{selectedGroupName || selectedGroupId}</option>
+                    ) : null}
+                    {groups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name || group.id}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedGroupId ? (
+                  <p className="break-all rounded-md bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800">
+                    Grupo selecionado: <strong>{selectedGroupName || selectedGroupId}</strong>
+                    <span className="mt-0.5 block font-mono">{selectedGroupId}</span>
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-amber-700">
+                    Selecione um grupo e salve as configurações. Enquanto nenhum grupo estiver selecionado, o atendimento em grupo não será ativado.
+                  </p>
+                )}
+
+                <p className="text-[11px] leading-5 text-zinc-500">
+                  A listagem de grupos é compatível com conexões não oficiais da D-API por QR Code. O atendimento individual continua funcionando normalmente.
+                </p>
+              </div>
+            ) : null}
           </div>
         </>
       ) : null}
