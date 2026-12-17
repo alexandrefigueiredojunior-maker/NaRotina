@@ -432,7 +432,24 @@ export function SettingsPage() {
                 <h2 className="text-base font-semibold text-zinc-900">WhatsApp</h2>
               </div>
 
-              <WhatsAppConnectionPanel companyId={currentUser.companyId} />
+              <WhatsAppConnectionPanel
+                companyId={currentUser.companyId}
+                groupAttendanceEnabled={draft.whatsapp.groupAttendanceEnabled}
+                selectedGroupId={draft.whatsapp.whatsappGroupId}
+                selectedGroupName={draft.whatsapp.whatsappGroupName}
+                onGroupAttendanceEnabledChange={(enabled) => setDraft((prev) => ({
+                  ...prev,
+                  whatsapp: { ...prev.whatsapp, groupAttendanceEnabled: enabled },
+                }))}
+                onGroupSelect={(group) => setDraft((prev) => ({
+                  ...prev,
+                  whatsapp: {
+                    ...prev.whatsapp,
+                    whatsappGroupId: group?.id ?? '',
+                    whatsappGroupName: group?.name ?? '',
+                  },
+                }))}
+              />
 
               <div className="space-y-3">
                 <div>
