@@ -239,18 +239,19 @@ async function processConfirmationReply(
 
   const { data: appointments, error } = await admin
     .from("appointments")
-    .select("id,client_id,starts_at")
+    .select("id,client_id,starts_at,created_at")
     .eq("company_id", companyId)
     .eq("status", "scheduled")
     .eq("whatsapp_confirmation_status", "sent")
     .in("client_id", matchingClientIds)
     .gte("starts_at", new Date().toISOString())
-    .order("starts_at", { ascending: true })
-    .limit(2);
+    // Quando há mais de um pedido pendente, SIM/NÃO responde à
+    // confirmação enviada mais recentemente para este WhatsApp.
+    .order("created_at", { ascending: false })
+    .limit(1);
   if (error) throw error;
 
   if (!appointments?.length) return "no-pending-appointment";
-  if (appointments.length !== 1) return "ambiguous-pending-appointments";
 
   const appointment = appointments[0];
   const accepted = answer === "SIM";
@@ -279,9 +280,11 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   const key = data.key && typeof data.key === "object"
     ? data.key as Record<string, unknown>
     : {};
-  const jid = typeof from.jid === "string"
-    ? from.jid
-    : typeof key.remoteJid === "string" ? key.remoteJid : "";
+  const fromJid = typeof from.jid === "string" ? from.jid : "";
+  const remoteJid = typeof key.remoteJid === "string" ? key.remoteJid : "";
+  const groupJid = [remoteJid, fromJid, data.chatId, data.groupId]
+    .find((value) => typeof value === "string" && value.endsWith("@g.us"));
+  const jid = typeof groupJid === "string" ? groupJid : fromJid || remoteJid;
   const messageText = extractText(data);
   const selectedRowId = extractSelectedRowId(data);
   const fromMe = data.fromMe === true || key.fromMe === true;
@@ -289,12 +292,72 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   const fromPhone = jid.split("@")[0] || null;
 
 
+  if (isGroup) {
+    // Mensagens de grupo só são processadas quando o grupo foi explicitamente
+    // autorizado nas configurações desta empresa.
+    if (event !== "messages.received" || fromMe || !messageText) {
+      return {
+        handler: "group-message-ignored",
+        fromPhone: jid || null,
+        messageType: typeof data.type === "string" ? data.type : null,
+        messageText,
+        fromMe,
+        isGroup: true,
+      };
+    }
+
+    const { data: whatsappSettings, error: whatsappSettingsError } = await admin
+      .from("company_settings")
+      .select("whatsapp")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (whatsappSettingsError) throw whatsappSettingsError;
+
+    const groupConfig = whatsappSettings?.whatsapp ?? {};
+    const authorizedGroupId = typeof groupConfig.whatsappGroupId === "string"
+      ? groupConfig.whatsappGroupId.trim()
+      : "";
+    if (groupConfig.groupAttendanceEnabled !== true || !authorizedGroupId || jid !== authorizedGroupId) {
+      return {
+        handler: "group-ignored-not-authorized",
+        fromPhone: jid || null,
+        messageType: typeof data.type === "string" ? data.type : null,
+        messageText,
+        fromMe,
+        isGroup: true,
+      };
+    }
+
+    const groupResult = await handleNaturalLanguageMessage(context, jid, messageText, { isGroup: true });
+    return {
+      handler: groupResult.handled ? "group-message:" + groupResult.intent : "group-message-ignored",
+      fromPhone: jid,
+      messageType: typeof data.type === "string" ? data.type : null,
+      messageText,
+      fromMe,
+      isGroup: true,
+    };
+  }
+
   let confirmationResult = "not-applicable";
   let professionalMatched = false;
   let awayMessageSent = false;
 
   if (context.attendanceMode === 'queue' && event === 'messages.received' && !fromMe && !isGroup && fromPhone && messageText) {
-    awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    // A resposta de ausência não pode bloquear perguntas sobre fila, serviços,
+    // preços ou funcionamento. Ela é usada apenas quando a mensagem é uma
+    // saudação isolada (ex.: "Oi" ou "Opa").
+    const normalizedGreeting = messageText
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    const isOnlyGreeting = /^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)[!.?,\s]*$/.test(normalizedGreeting);
+
+    if (isOnlyGreeting) {
+      awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    }
+
     if (awayMessageSent) {
       confirmationResult = 'away-message';
     } else {
@@ -308,7 +371,19 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   }
 
   if (context.attendanceMode !== 'queue' && event === "messages.received" && !fromMe && !isGroup && !professionalMatched && fromPhone && messageText) {
-    awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    // No modo agendamento, a mensagem de ausência é enviada apenas para uma
+    // saudação isolada. Perguntas e comandos devem continuar no fluxo normal,
+    // mesmo quando a barbearia estiver fechada.
+    const normalizedGreeting = messageText
+      .normalize("NFD")
+      .replace(/[\\u0300-\\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    const isOnlyGreeting = /^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa)[!.?,\\s]*$/.test(normalizedGreeting);
+
+    if (isOnlyGreeting) {
+      awayMessageSent = await sendAwayMessageIfClosed(admin, companyId, sessionId, fromPhone);
+    }
     if (awayMessageSent) confirmationResult = 'away-message';
   }
 
