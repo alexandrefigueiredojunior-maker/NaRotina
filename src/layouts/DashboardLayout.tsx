@@ -23,7 +23,6 @@ import {
 import { useApp } from '../context/AppContext';
 import { NavSection, SettingsTab } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
-import { Avatar } from '../components/ui/Avatar';
 import { ProfilePanel } from '../components/ProfilePanel';
 
 interface NavItem {
@@ -218,7 +217,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             onClick={() => setIsProfileOpen(true)}
             className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-zinc-800/60"
           >
-            <Avatar src={currentUser.avatarUrl} name={currentUser.name} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white truncate">{currentUser.name}</p>
               <p className="text-xs text-zinc-400 truncate">{ROLE_LABELS[currentUser.role]}</p>
@@ -420,10 +418,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setIsProfileOpen(true)}
-              className="flex h-10 items-center gap-2.5 rounded-lg border border-zinc-200 bg-white pl-1.5 pr-3 transition-colors hover:bg-zinc-50 shrink-0"
+              className="flex h-10 items-center rounded-lg border border-zinc-200 bg-white px-3 transition-colors hover:bg-zinc-50 shrink-0"
             >
-              <Avatar src={currentUser.avatarUrl} name={currentUser.name} size="xs" />
-              <div className="hidden sm:flex flex-col items-start text-left">
+              <div className="flex flex-col items-start text-left">
                 <span className="text-xs font-semibold text-zinc-900 leading-tight whitespace-nowrap">
                   {currentUser.name}
                 </span>
