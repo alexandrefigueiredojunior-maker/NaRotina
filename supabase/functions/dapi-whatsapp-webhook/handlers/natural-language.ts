@@ -85,7 +85,7 @@ function phoneKey(value: string) {
 
 function fallbackIntent(message: string): Intent {
   const text = normalize(message);
-  if (/\b(fila|esperando|aguardando|minha vez|minha senha|quantas pessoas|quanto tempo|demora|previsao de atendimento|previsao da fila|situacao da fila|movimento da fila)\b/.test(text)) return "queue_status";
+  if (/\b(fila|esperando|aguardando|minha vez|minha senha|quantas pessoas|quantos na fila|quantas na fila|tem quantos|tem quantas|quanto tempo|demora|previsao de atendimento|previsao da fila|situacao da fila|movimento da fila)\b/.test(text)) return "queue_status";
   if (/\b(cancelar|cancela|cancelamento|cancelado|cancelei|desmarcar|desmarque|desmarquei|nao vou conseguir|nao vou poder ir|nao poderei|nao posso ir|nao vou poder comparecer|liberar meu horario|liberar o horario)\b/.test(text)) return "cancellation";
   if (/\b(quanto custa|qual o preco|quais os precos|valor do|valores|preco do|precos)\b/.test(text)) return "prices";
   if (/\b(servicos|o que voces fazem|quais cortes|quais procedimentos)\b/.test(text)) return "services";
@@ -106,7 +106,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     "Classifique a intenção da mensagem de um cliente de uma barbearia. Interprete o significado, não exija correspondência literal com frases formais.",
     "Reconheça linguagem informal de WhatsApp, abreviações, erros de digitação, letras repetidas e variações fonéticas.",
     "Saudações incluem: oi, oii, oiii, oie, oiee, olá, olaaa, eai, e aí, opa, bom dia, boa tarde e boa noite, mesmo com pontuação ou letras repetidas.",
-    "Exemplos: 'oii' => greeting; 'eaiii' => greeting; 'tudo bem?' => greeting; 'tem gente esperando?' => queue_status; 'como tá a fila?' => queue_status; 'quanto tá o corte?' => prices; 'vocês tão abertos?' => opening_hours; 'abre amanhã?' => opening_hours.",
+    "Exemplos: 'oii' => greeting; 'eaiii' => greeting; 'tudo bem?' => greeting; 'tem gente esperando?' => queue_status; 'tem quantos na fila?' => queue_status; 'quantas pessoas tem na fila?' => queue_status; 'como tá a fila?' => queue_status; 'quanto tá o corte?' => prices; 'vocês tão abertos?' => opening_hours; 'abre amanhã?' => opening_hours.",
     "Se a mensagem for apenas uma saudação informal, classifique como greeting, nunca unknown.",
     "Responda somente JSON válido no formato {\"intent\":\"...\"}.",
     "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, queue_status, booking, cancellation, unknown.",
@@ -445,6 +445,15 @@ export async function handleNaturalLanguageMessage(
       ? "Nosso atendimento é por fila presencial e não realizamos agendamentos ou cancelamentos pelo WhatsApp. Você pode consultar os serviços, valores e a fila por aqui. 😊"
       : "Para agendar ou cancelar, fale com a barbearia em uma conversa privada no WhatsApp. Assim conseguimos localizar o cadastro correto com segurança. 😊";
     await sendReply(sessionId, fromPhone, privateReply);
+    return { handled: true, intent, activeStep: null, selectedRowId: null };
+  }
+
+  if (options.isGroup && context.attendanceMode === "appointment" && intent === "queue_status") {
+    await sendReply(
+      sessionId,
+      fromPhone,
+      "Nosso atendimento funciona por agendamento, não trabalhamos com fila presencial. 😊 Posso ajudar você a consultar horários disponíveis.",
+    );
     return { handled: true, intent, activeStep: null, selectedRowId: null };
   }
 
