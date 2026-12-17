@@ -254,6 +254,9 @@ export interface WhatsAppSettings {
   templateBotOpeningHours: string;
   templateBotQueueStatus: string;
   templateBotAway: string;
+  groupAttendanceEnabled: boolean;
+  whatsappGroupId: string;
+  whatsappGroupName: string;
 }
 
 export interface SystemPreferencesSettings {
