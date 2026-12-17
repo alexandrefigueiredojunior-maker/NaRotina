@@ -107,6 +107,9 @@ export const INITIAL_SETTINGS: CompanySettings = {
     templateBotOpeningHours: '{{resumo_horarios}}',
     templateBotQueueStatus: '{{resumo_fila}} 😊',
     templateBotAway: 'Olá, {{nome}}! Obrigado por entrar em contato com a {{barbearia}}. No momento estamos fora do horário de atendimento. Nosso horário de funcionamento é:\n{{resumo_horarios}}. Assim que retornarmos, responderemos sua mensagem. 😊',
+    groupAttendanceEnabled: false,
+    whatsappGroupId: '',
+    whatsappGroupName: '',
   },
   preferences: {
     defaultScheduleView: 'day',
