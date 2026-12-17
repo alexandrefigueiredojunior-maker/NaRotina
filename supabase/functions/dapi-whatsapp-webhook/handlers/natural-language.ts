@@ -107,7 +107,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
     "Reconheça linguagem informal de WhatsApp, abreviações, erros de digitação, letras repetidas e variações fonéticas.",
     "Saudações incluem: oi, oii, oiii, oie, oiee, olá, olaaa, eai, e aí, opa, bom dia, boa tarde e boa noite, mesmo com pontuação ou letras repetidas.",
     "Exemplos: 'oii' => greeting; 'eaiii' => greeting; 'tudo bem?' => greeting; 'tem gente esperando?' => queue_status; 'como tá a fila?' => queue_status; 'quanto tá o corte?' => prices; 'vocês tão abertos?' => opening_hours; 'abre amanhã?' => opening_hours.",
-    "Se a mensagem for apenas uma saudação informal, classifique como greeting, nunca unknown."
+    "Se a mensagem for apenas uma saudação informal, classifique como greeting, nunca unknown.",
     "Responda somente JSON válido no formato {\"intent\":\"...\"}.",
     "Intenções permitidas: greeting, thanks, opening_hours, services, prices, location, queue_status, booking, cancellation, unknown.",
     "Perguntas sobre fila presencial, pessoas aguardando, tempo de espera, vez do cliente ou situação da fila são queue_status.",
