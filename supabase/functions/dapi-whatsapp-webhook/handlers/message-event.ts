@@ -280,10 +280,22 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   const key = data.key && typeof data.key === "object"
     ? data.key as Record<string, unknown>
     : {};
+  const to = data.to && typeof data.to === "object"
+    ? data.to as Record<string, unknown>
+    : {};
   const fromJid = typeof from.jid === "string" ? from.jid : "";
   const remoteJid = typeof key.remoteJid === "string" ? key.remoteJid : "";
-  const groupJid = [remoteJid, fromJid, data.chatId, data.groupId]
-    .find((value) => typeof value === "string" && value.endsWith("@g.us"));
+  // A D-API envia mensagens de grupo com o remetente em from.jid e o
+  // identificador do grupo em to.jid / from.groupJid.
+  const groupJid = [
+    remoteJid,
+    to.jid,
+    to.groupJid,
+    from.groupJid,
+    data.chatId,
+    data.groupId,
+    data.groupJid,
+  ].find((value) => typeof value === "string" && value.endsWith("@g.us"));
   const jid = typeof groupJid === "string" ? groupJid : fromJid || remoteJid;
   const messageText = extractText(data);
   const selectedRowId = extractSelectedRowId(data);
