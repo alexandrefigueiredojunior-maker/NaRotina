@@ -146,6 +146,38 @@ function normalizePhone(value: string) {
   return digits;
 }
 
+
+function ignoredMediaType(data: Record<string, unknown>): "image" | "sticker" | null {
+  const message = data.message && typeof data.message === "object"
+    ? data.message as Record<string, unknown>
+    : {};
+  const nestedMessage = message.message && typeof message.message === "object"
+    ? message.message as Record<string, unknown>
+    : {};
+  const rawTypes = [
+    data.type,
+    data.messageType,
+    data.message_type,
+    message.type,
+    nestedMessage.type,
+  ].filter((value): value is string => typeof value === "string")
+    .map((value) => value.toLowerCase().replace(/[^a-z]/g, ""));
+
+  if (
+    Object.prototype.hasOwnProperty.call(message, "stickerMessage") ||
+    Object.prototype.hasOwnProperty.call(nestedMessage, "stickerMessage") ||
+    rawTypes.some((value) => value.includes("sticker"))
+  ) return "sticker";
+
+  if (
+    Object.prototype.hasOwnProperty.call(message, "imageMessage") ||
+    Object.prototype.hasOwnProperty.call(nestedMessage, "imageMessage") ||
+    rawTypes.some((value) => value === "image" || value.includes("imagem") || value.includes("imagemessage"))
+  ) return "image";
+
+  return null;
+}
+
 function extractText(data: Record<string, unknown>) {
   const message = data.message && typeof data.message === "object"
     ? data.message as Record<string, unknown>
@@ -302,7 +334,20 @@ export async function handleMessageEvent(context: WebhookContext): Promise<Event
   const fromMe = data.fromMe === true || key.fromMe === true;
   const isGroup = data.is_group === true || jid.endsWith("@g.us");
   const fromPhone = jid.split("@")[0] || null;
+  const ignoredMedia = event === "messages.received" && !fromMe ? ignoredMediaType(data) : null;
 
+  // Imagens e figurinhas não entram no atendimento nem acionam o Gemini.
+  // O evento continua registrado para diagnóstico, sem enviar resposta ao cliente.
+  if (ignoredMedia) {
+    return {
+      handler: "media-message-ignored:" + ignoredMedia,
+      fromPhone: jid || null,
+      messageType: ignoredMedia,
+      messageText: null,
+      fromMe,
+      isGroup,
+    };
+  }
 
   if (isGroup) {
     // Mensagens de grupo só são processadas quando o grupo foi explicitamente
