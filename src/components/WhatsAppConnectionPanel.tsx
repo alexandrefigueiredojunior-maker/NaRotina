@@ -47,7 +47,7 @@ export function WhatsAppConnectionPanel({
 
   const call = useCallback(async (action: 'status' | 'qr' | 'connect' | 'disconnect' | 'configure_webhook' | 'list_groups', extra: Record<string, string> = {}) => {
     if (!supabase) throw new Error('Supabase não está configurado.');
-    const { data, error: invokeError } = await supabase.functions.invoke('dapi-whatsapp', {
+    const { data, error: invokeError } = await supabase.functions.invoke('orkesio-whatsapp', {
       body: { action, companyId, ...extra },
     });
     if (invokeError) {
@@ -90,7 +90,7 @@ export function WhatsAppConnectionPanel({
       setPhone(data.connectedPhone || '');
       setQrCodeImage(data.qrCodeImage || '');
       if (nextStatus === 'connected') setFeedback('WhatsApp já está conectado.');
-      else if (!data.qrCodeImage) setFeedback('Sessão iniciada. Aguardando a D-API disponibilizar o QR Code...');
+      else if (!data.qrCodeImage) setFeedback('Conexão iniciada. Aguardando a Orkesio disponibilizar o QR Code...');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível gerar o QR Code.');
     } finally {
@@ -105,10 +105,10 @@ export function WhatsAppConnectionPanel({
     setFeedback('');
     try {
       const data = await call('configure_webhook');
-      if (!data.configured) throw new Error('A D-API não confirmou a atualização do webhook.');
-      setFeedback('Webhook atualizado. As respostas dos clientes serão recebidas pelo sistema.');
+      if (!data.configured) throw new Error('A Orkesio não confirmou a configuração do webhook.');
+      setFeedback(data.message || 'Webhook global da Orkesio ativo. As respostas dos clientes serão recebidas pelo sistema.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o webhook.');
+      setError(err instanceof Error ? err.message : 'Não foi possível verificar o webhook.');
     } finally {
       setWebhookLoading(false);
     }
@@ -126,7 +126,7 @@ export function WhatsAppConnectionPanel({
       setGroups(nextGroups);
       setFeedback(nextGroups.length
         ? `${nextGroups.length} grupo(s) encontrado(s). Escolha o grupo que poderá receber respostas do robô.`
-        : 'Nenhum grupo foi encontrado nesta conexão. Confira se o WhatsApp está conectado e se a sessão D-API usa conexão por QR Code.');
+        : 'Nenhum grupo foi encontrado nesta inbox. Confira se o WhatsApp está conectado na Orkesio.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível buscar os grupos do WhatsApp.');
     } finally {
@@ -142,7 +142,7 @@ export function WhatsAppConnectionPanel({
       const data = await call('disconnect');
       setStatus((data.status || 'disconnected') as ConnectionStatus);
       setQrCodeImage('');
-      setFeedback('WhatsApp desconectado. A sessão foi mantida e poderá ser conectada novamente.');
+      setFeedback('WhatsApp desconectado. A conexão poderá ser iniciada novamente.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível desconectar o WhatsApp.');
     } finally {
@@ -183,7 +183,7 @@ export function WhatsAppConnectionPanel({
           </div>
           <div>
             <p className="text-sm font-semibold text-zinc-900">Conexão da barbearia</p>
-            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{loading ? 'Consultando status na D-API...' : STATUS_LABELS[status]}</p>
+            <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{loading ? 'Consultando status na Orkesio...' : STATUS_LABELS[status]}</p>
             {phone ? <p className="mt-0.5 text-xs text-zinc-600">{phone}</p> : null}
           </div>
         </div>
@@ -196,7 +196,7 @@ export function WhatsAppConnectionPanel({
             <>
               <button type="button" onClick={() => void refreshWebhook()} disabled={webhookLoading}
                 className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
-                <RefreshCw className={`h-3.5 w-3.5 ${webhookLoading ? 'animate-spin' : ''}`} /> {webhookLoading ? 'Atualizando...' : 'Atualizar webhook'}
+                <RefreshCw className={`h-3.5 w-3.5 ${webhookLoading ? 'animate-spin' : ''}`} /> {webhookLoading ? 'Verificando...' : 'Verificar webhook'}
               </button>
               <button type="button" onClick={() => void disconnectWhatsApp()} disabled={disconnectLoading}
                 className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
@@ -217,7 +217,7 @@ export function WhatsAppConnectionPanel({
         <div className="flex flex-col items-center gap-2 rounded-lg border border-zinc-200 bg-white p-6 text-center">
           <RefreshCw className="h-6 w-6 animate-spin text-zinc-500" />
           <p className="text-sm font-medium text-zinc-800">Preparando QR Code...</p>
-          <p className="text-xs text-zinc-500">Estamos consultando a D-API. Esta tela atualizará automaticamente.</p>
+          <p className="text-xs text-zinc-500">Estamos consultando a Orkesio. Esta tela atualizará automaticamente.</p>
         </div>
       ) : null}
 
@@ -231,7 +231,7 @@ export function WhatsAppConnectionPanel({
 
       {configured === false ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900">
-          Nenhuma instância foi cadastrada para esta barbearia. Crie a instância no painel da D-API e informe o ID no campo
+          Nenhuma inbox foi cadastrada para esta barbearia. Informe o ID da inbox no campo
           <code className="mx-1 rounded bg-amber-100 px-1 py-0.5">instance_name</code>
           da tabela <code>company_whatsapp_integrations</code> no Supabase. Depois, atualize esta tela.
         </div>
@@ -306,9 +306,8 @@ export function WhatsAppConnectionPanel({
                     Selecione um grupo e salve as configurações. Enquanto nenhum grupo estiver selecionado, o atendimento em grupo não será ativado.
                   </p>
                 )}
-
                 <p className="text-[11px] leading-5 text-zinc-500">
-                  A listagem de grupos é compatível com conexões não oficiais da D-API por QR Code. O atendimento individual continua funcionando normalmente.
+                  A listagem de grupos é feita pela inbox conectada na Orkesio. O atendimento individual continua funcionando normalmente.
                 </p>
               </div>
             ) : null}
