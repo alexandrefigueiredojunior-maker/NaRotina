@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Pencil, Phone, Plus, Trash2, UserRound } from 'lucide-react';
+import { Clock, ImagePlus, Pencil, Phone, Plus, Trash2, UserRound, X } from 'lucide-react';
+import { supabase } from '../services/supabaseClient';
 import { useApp } from '../context/AppContext';
 import { AccessRole, TeamMember, ProfessionalWorkScheduleDay, WorkScheduleShift, WorkScheduleDay } from '../types/domain';
 import { ROLE_LABELS } from '../utils/formatters';
@@ -56,6 +57,10 @@ export function TeamPage() {
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [imageError, setImageError] = useState('');
   const [commission, setCommission] = useState('50');
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [workSchedule, setWorkSchedule] = useState<ProfessionalWorkScheduleDay[]>(() => defaultSchedule(settings.openingHours));
@@ -77,6 +82,10 @@ export function TeamPage() {
       setEditing(member);
       setName(member.name);
       setPhone(member.phone);
+      setAvatarUrl(member.avatarUrl ?? '');
+      setImagePreview(member.avatarUrl ?? '');
+      setImageFile(null);
+      setImageError('');
       setCommission(String(member.defaultCommissionPercent));
       setServiceIds(member.serviceIds);
       setWorkSchedule(normalizeSchedule(member.workSchedule));
@@ -85,6 +94,10 @@ export function TeamPage() {
       setEditing(null);
       setName('');
       setPhone('');
+      setAvatarUrl('');
+      setImagePreview('');
+      setImageFile(null);
+      setImageError('');
       setCommission('50');
       setServiceIds(services.filter((s) => s.active).map((s) => s.id));
       setWorkSchedule(defaultSchedule(settings.openingHours));
@@ -176,12 +189,21 @@ export function TeamPage() {
       return { ...day, active: shifts.length > 0, shifts, startTime: shifts[0]?.startTime ?? '', endTime: shifts[shifts.length - 1]?.endTime ?? '' };
     });
     try {
+      let savedAvatarUrl = avatarUrl;
+      if (imageFile) {
+        if (!supabase) throw new Error('Conexão com o armazenamento indisponível.');
+        const extension = imageFile.type === 'image/png' ? 'png' : imageFile.type === 'image/webp' ? 'webp' : 'jpg';
+        const path = `${currentUser.companyId}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('professional-photos').upload(path, imageFile, { contentType: imageFile.type, upsert: false });
+        if (uploadError) throw uploadError;
+        savedAvatarUrl = supabase.storage.from('professional-photos').getPublicUrl(path).data.publicUrl;
+      }
       await saveTeamMember({
         id: editing?.id ?? `pro_${Date.now()}`,
         companyId: currentUser.companyId,
         name: name.trim(),
         phone: phone.trim(),
-        avatarUrl: editing?.avatarUrl ?? '',
+        avatarUrl: savedAvatarUrl,
         role: 'profissional',
         defaultCommissionPercent: Math.min(100, Math.max(0, Number(commission) || 0)),
         serviceIds,
@@ -190,8 +212,8 @@ export function TeamPage() {
         colorToken: editing?.colorToken ?? '#18181B',
       });
       setModalOpen(false);
-    } catch {
-      // O contexto exibe o erro de persistência na área principal.
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Não foi possível salvar a foto do profissional.');
     }
   };
 
@@ -268,6 +290,34 @@ export function TeamPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar membro da equipe' : 'Novo membro da equipe'} subtitle="Cadastre o profissional, sua comissão, disponibilidade semanal e serviços habilitados.">
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-700">Foto do profissional</label>
+            {imagePreview ? (
+              <div className="relative w-full max-w-xs overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+                <img src={imagePreview} alt="Prévia da foto do profissional" className="h-40 w-full object-cover" />
+                <button type="button" onClick={() => { setAvatarUrl(''); setImageFile(null); setImagePreview(''); }} className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-xs font-medium text-zinc-700 shadow-sm">
+                  <X className="h-3.5 w-3.5" /> Remover foto
+                </button>
+              </div>
+            ) : (
+              <label className="flex min-h-28 max-w-xs cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-300 bg-zinc-50 px-4 py-5 text-center text-sm text-zinc-600 hover:bg-zinc-100">
+                <ImagePlus className="h-6 w-6 text-zinc-400" />
+                <span className="font-medium">Adicionar foto</span>
+                <span className="text-xs text-zinc-400">JPG, PNG ou WEBP · até 5 MB</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 5 * 1024 * 1024) { setImageError('A foto deve ter no máximo 5 MB.'); e.currentTarget.value = ''; return; }
+                  if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { setImageError('Formato inválido. Envie JPG, PNG ou WEBP.'); e.currentTarget.value = ''; return; }
+                  setImageError('');
+                  setImageFile(file);
+                  setAvatarUrl('');
+                  setImagePreview(URL.createObjectURL(file));
+                }} />
+              </label>
+            )}
+            {imageError && <p role="alert" className="mt-2 text-xs text-red-600">{imageError}</p>}
+          </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-700">Nome completo</label>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} required className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none" />
