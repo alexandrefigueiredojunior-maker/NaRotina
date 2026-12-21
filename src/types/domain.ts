@@ -127,6 +127,7 @@ export interface ServiceItem {
   defaultCommissionPercent: number;
   professionalIds: string[];
   active: boolean;
+  imageUrl?: string;
 }
 
 export interface ClientVisitRecord {
