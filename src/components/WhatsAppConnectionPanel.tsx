@@ -182,7 +182,7 @@ export function WhatsAppConnectionPanel({
             {connected ? <Wifi className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
           </div>
           <div>
-            <p className="text-sm font-semibold text-zinc-900">Conexão da barbearia</p>
+            <p className="text-sm font-semibold text-zinc-900">Conexão com Whatsapp</p>
             <p className={`text-xs ${connected ? 'text-emerald-700' : 'text-zinc-500'}`}>{loading ? 'Consultando status na Orkesio...' : STATUS_LABELS[status]}</p>
             {phone ? <p className="mt-0.5 text-xs text-zinc-600">{phone}</p> : null}
           </div>
