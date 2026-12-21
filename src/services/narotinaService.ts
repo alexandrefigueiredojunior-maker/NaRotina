@@ -254,6 +254,7 @@ export const narotinaService = {
       defaultCommissionPercent: row.commission_percent == null ? 0 : Number(row.commission_percent),
       professionalIds: serviceLinks.filter((link: any) => link.service_id === row.id).map((link: any) => link.professional_id),
       active: row.is_active,
+      imageUrl: row.image_url ?? undefined,
     }));
 
     const clients: Client[] = (clientsResult.data ?? []).map((row: any) => ({
@@ -484,6 +485,7 @@ export const narotinaService = {
       price: service.price,
       commission_percent: service.defaultCommissionPercent,
       is_active: service.active,
+      image_url: service.imageUrl || null,
     };
     const result = service.id && isUuid(service.id)
       ? await client.from('services').update(payload).eq('id', service.id).eq('company_id', companyId).select('id').single()
