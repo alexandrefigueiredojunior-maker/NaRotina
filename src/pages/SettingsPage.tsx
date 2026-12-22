@@ -456,9 +456,10 @@ export function SettingsPage() {
                 companyId={currentUser.companyId}
                 openingHours={draft.openingHours}
                 urls={draft.whatsapp.openingHoursCarouselUrls ?? []}
-                onChange={(urls) => setDraft((prev) => ({
+                photoUrl={draft.whatsapp.openingHoursPhotoUrl ?? ''}
+                onChange={(urls, photoUrl) => setDraft((prev) => ({
                   ...prev,
-                  whatsapp: { ...prev.whatsapp, openingHoursCarouselUrls: urls },
+                  whatsapp: { ...prev.whatsapp, openingHoursCarouselUrls: urls, openingHoursPhotoUrl: photoUrl },
                 }))}
               />
 
