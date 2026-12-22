@@ -160,7 +160,7 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
 
 async function sendOpeningHoursCarousel(sessionId: string, phone: string, urls: string[], companyName: string) {
   const apiKey = Deno.env.get("ORKESIO_API_KEY") ?? "";
-  const baseUrl = (Deno.env.get("ORKESIO_BASE_URL") ?? "").replace(/\\/$/, "");
+  const baseUrl = (Deno.env.get("ORKESIO_BASE_URL") ?? "").replace(/\/$/, "");
   if (!apiKey || !baseUrl) throw new Error("Integração Orkesio não configurada.");
   const cards = urls.slice(0, 10).map((url, index) => ({
     type: "image",
@@ -168,7 +168,7 @@ async function sendOpeningHoursCarousel(sessionId: string, phone: string, urls: 
     text: WEEKDAY_NAMES[index] ? WEEKDAY_NAMES[index].charAt(0).toUpperCase() + WEEKDAY_NAMES[index].slice(1) : companyName,
   }));
   if (cards.length < 2) return false;
-  const recipient = phone.endsWith("@g.us") || phone.endsWith("@s.whatsapp.net") || phone.endsWith("@lid") ? phone : phone.replace(/\\D/g, "");
+  const recipient = phone.endsWith("@g.us") || phone.endsWith("@s.whatsapp.net") || phone.endsWith("@lid") ? phone : phone.replace(/\D/g, "");
   const response = await fetch(baseUrl + "/messages", {
     method: "POST",
     headers: { token: apiKey, inboxid: sessionId, "Content-Type": "application/json", Accept: "application/json" },
@@ -589,7 +589,7 @@ export async function handleNaturalLanguageMessage(
   }
   if (intent === "opening_hours" && !activeStep) {
     const imageUrls = Array.isArray(botConfig.openingHoursCarouselUrls)
-      ? botConfig.openingHoursCarouselUrls.filter((url: unknown) => typeof url === "string" && /^https:\\/\\//.test(url)).slice(0, 10)
+      ? botConfig.openingHoursCarouselUrls.filter((url: unknown) => typeof url === "string" && /^https:\/\//.test(url)).slice(0, 10)
       : [];
     if (imageUrls.length >= 2) {
       const sent = await sendOpeningHoursCarousel(sessionId, fromPhone, imageUrls, company?.name ?? "nossa barbearia");
