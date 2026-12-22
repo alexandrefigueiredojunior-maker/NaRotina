@@ -253,6 +253,7 @@ export interface WhatsAppSettings {
   templateBotPrices: string;
   templateBotLocation: string;
   templateBotOpeningHours: string;
+  openingHoursCarouselUrls: string[];
   templateBotQueueStatus: string;
   templateBotAway: string;
   groupAttendanceEnabled: boolean;
