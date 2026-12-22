@@ -183,6 +183,49 @@ async function sendOpeningHoursCarousel(sessionId: string, phone: string, urls: 
   return true;
 }
 
+async function sendServicesCarousel(admin: any, companyId: string, sessionId: string, phone: string, currency: string) {
+  const { data: services, error } = await admin.from("services")
+    .select("name,price,image_url")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("display_order", { ascending: true })
+    .limit(10);
+  if (error) throw error;
+  // A Orkesio exige pelo menos dois cartões. Com menos serviços, usamos a resposta textual personalizada.
+  if (!services || services.length < 2) return false;
+
+  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "BRL";
+  const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: safeCurrency });
+  const fallbackImage = "https://placehold.co/640x480/jpeg?text=Foto+nao+cadastrada";
+  const cards = services.map((service: any) => ({
+    type: "image",
+    url: typeof service.image_url === "string" && /^https:\/\//.test(service.image_url)
+      ? service.image_url
+      : fallbackImage,
+    text: String(service.name ?? "Serviço").slice(0, 80) + " — " +
+      (service.price !== null && service.price !== undefined ? money.format(Number(service.price)) : "Consulte o valor"),
+  }));
+
+  const apiKey = Deno.env.get("ORKESIO_API_KEY") ?? "";
+  const baseUrl = (Deno.env.get("ORKESIO_BASE_URL") ?? "").replace(/\/$/, "");
+  if (!apiKey || !baseUrl) throw new Error("Integração Orkesio não configurada.");
+  const recipient = phone.endsWith("@g.us") || phone.endsWith("@s.whatsapp.net") || phone.endsWith("@lid")
+    ? phone
+    : phone.replace(/\D/g, "");
+  const response = await fetch(baseUrl + "/messages", {
+    method: "POST",
+    headers: { token: apiKey, inboxid: sessionId, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ to: recipient, type: "carousel", text: "", cards }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    console.error("[whatsapp-intent] services carousel rejected", { status: response.status, response: body.slice(0, 500) });
+    return false;
+  }
+  return true;
+}
+
 async function sendReply(sessionId: string, phone: string, text: string) {
   const apiKey = Deno.env.get("ORKESIO_API_KEY") ?? "";
   if (!apiKey) return;
@@ -564,6 +607,13 @@ export async function handleNaturalLanguageMessage(
   } else if (intent === "opening_hours") {
     reply = await answerOpeningHours(admin, companyId, company?.timezone || "America/Sao_Paulo", message, template("templateBotOpeningHours", ""), values);
   } else if (intent === "services") {
+    if (botConfig.templateBotServicesCarousel === true) {
+      const sent = await sendServicesCarousel(admin, companyId, sessionId, fromPhone, company?.currency || "BRL");
+      if (sent) {
+        console.info("[whatsapp-intent] services carousel sent");
+        return { handled: true, intent, activeStep, selectedRowId: null };
+      }
+    }
     const servicesTemplate = typeof botConfig.templateBotServices === "string" && botConfig.templateBotServices.trim()
       ? botConfig.templateBotServices
       : "Estes são os serviços disponíveis na {{barbearia}}:\n{{lista_servicos}}";
