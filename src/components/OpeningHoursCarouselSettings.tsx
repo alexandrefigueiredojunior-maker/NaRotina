@@ -37,13 +37,10 @@ function makeArt(image: HTMLImageElement, day: WorkScheduleDay): Promise<Blob> {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 76px Arial';
-  ctx.fillText('HORÁRIO DE', 540, 470);
-  ctx.fillText('FUNCIONAMENTO', 540, 560);
   ctx.font = '700 92px Arial';
-  ctx.fillText(day.label.toUpperCase(), 540, 760);
+  ctx.fillText(day.label.toUpperCase(), 540, 610);
   ctx.font = '500 64px Arial';
-  ctx.fillText(day.active ? day.startTime + ' às ' + day.endTime : 'FECHADO', 540, 900);
+  ctx.fillText(day.active ? day.startTime + ' às ' + day.endTime : 'FECHADO', 540, 750);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Falha ao gerar imagem.')), 'image/png'));
 }
 
