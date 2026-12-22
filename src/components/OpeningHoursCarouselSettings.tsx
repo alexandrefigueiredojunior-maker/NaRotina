@@ -72,7 +72,7 @@ export function OpeningHoursCarouselSettings({ companyId, openingHours, urls, ph
       }
       const image = await loadImage(sourceBlob);
       const next: string[] = [];
-      for (const day of openingHours) {
+      for (const day of [...openingHours].sort((a, b) => a.dayIndex - b.dayIndex)) {
         const blob = await makeArt(image, day);
         const path = companyId + '/opening-hours/' + day.dayIndex + '-' + Date.now() + '.png';
         const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/png', upsert: true });
