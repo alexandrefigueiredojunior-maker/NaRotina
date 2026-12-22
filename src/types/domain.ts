@@ -250,6 +250,7 @@ export interface WhatsAppSettings {
   templateBotUnknown: string;
   templateBotQueueBooking: string;
   templateBotServices: string;
+  templateBotServicesCarousel: boolean;
   templateBotPrices: string;
   templateBotLocation: string;
   templateBotOpeningHours: string;
