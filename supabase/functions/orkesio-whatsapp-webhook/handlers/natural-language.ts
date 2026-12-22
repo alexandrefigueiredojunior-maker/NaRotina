@@ -158,14 +158,14 @@ async function classifyIntent(message: string, activeStep: string | null): Promi
   }
 }
 
-async function sendOpeningHoursCarousel(sessionId: string, phone: string, urls: string[], companyName: string) {
+async function sendOpeningHoursCarousel(sessionId: string, phone: string, urls: string[]) {
   const apiKey = Deno.env.get("ORKESIO_API_KEY") ?? "";
   const baseUrl = (Deno.env.get("ORKESIO_BASE_URL") ?? "").replace(/\/$/, "");
   if (!apiKey || !baseUrl) throw new Error("Integração Orkesio não configurada.");
-  const cards = urls.slice(0, 10).map((url, index) => ({
+  // O dia já está escrito dentro da arte; não repetir como legenda do card.
+  const cards = urls.slice(0, 10).map((url) => ({
     type: "image",
     url,
-    text: WEEKDAY_NAMES[index] ? WEEKDAY_NAMES[index].charAt(0).toUpperCase() + WEEKDAY_NAMES[index].slice(1) : companyName,
   }));
   if (cards.length < 2) return false;
   const recipient = phone.endsWith("@g.us") || phone.endsWith("@s.whatsapp.net") || phone.endsWith("@lid") ? phone : phone.replace(/\D/g, "");
@@ -592,7 +592,7 @@ export async function handleNaturalLanguageMessage(
       ? botConfig.openingHoursCarouselUrls.filter((url: unknown) => typeof url === "string" && /^https:\/\//.test(url)).slice(0, 10)
       : [];
     if (imageUrls.length >= 2) {
-      const sent = await sendOpeningHoursCarousel(sessionId, fromPhone, imageUrls, company?.name ?? "nossa barbearia");
+      const sent = await sendOpeningHoursCarousel(sessionId, fromPhone, imageUrls);
       if (sent) {
         console.info("[whatsapp-intent] opening-hours carousel sent", { cards: imageUrls.length });
         return { handled: true, intent, activeStep, selectedRowId: null };
