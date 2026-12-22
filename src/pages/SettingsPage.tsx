@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { narotinaService } from '../services/narotinaService';
 import { WhatsAppConnectionPanel } from '../components/WhatsAppConnectionPanel';
+import { OpeningHoursCarouselSettings } from '../components/OpeningHoursCarouselSettings';
 import { PublicBookingLinkPanel } from '../components/PublicBookingLinkPanel';
 
 const WHATSAPP_VARIABLES = [
@@ -448,6 +449,16 @@ export function SettingsPage() {
                     whatsappGroupId: group?.id ?? '',
                     whatsappGroupName: group?.name ?? '',
                   },
+                }))}
+              />
+
+              <OpeningHoursCarouselSettings
+                companyId={currentUser.companyId}
+                openingHours={draft.openingHours}
+                urls={draft.whatsapp.openingHoursCarouselUrls ?? []}
+                onChange={(urls) => setDraft((prev) => ({
+                  ...prev,
+                  whatsapp: { ...prev.whatsapp, openingHoursCarouselUrls: urls },
                 }))}
               />
 
