@@ -11,7 +11,7 @@ type Props = {
   onChange: (urls: string[], photoUrl: string) => void;
 };
 
-const BUCKET = 'service-photos';
+const BUCKET = 'opening-hours-photos';
 
 function loadImage(file: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
