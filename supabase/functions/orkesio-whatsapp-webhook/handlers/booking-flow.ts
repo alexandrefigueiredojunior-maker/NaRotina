@@ -206,15 +206,16 @@ async function showServices(
   const cards = visible.map((service: any) => ({
     type: "image" as const,
     url: typeof service.image_url === "string" && service.image_url.trim() ? service.image_url : CAROUSEL_FALLBACK_IMAGE,
-    text: String(service.name).slice(0, 120) + "\n" + money(service.price),
+    // O cartão exibe somente o nome e o valor do serviço, uma única vez.
+    text: String(service.name).slice(0, 80) + " — " + money(service.price),
     choices: [{ id: "svc_" + service.id, title: "Selecionar serviço" }],
   }));
   if (start + pageSize < services.length) cards.push({
-    type: "image" as const, url: CAROUSEL_FALLBACK_IMAGE, text: "Ver mais serviços",
+    type: "image" as const, url: CAROUSEL_FALLBACK_IMAGE, text: "",
     choices: [{ id: "svc_next", title: "Próxima página" }],
   });
   if (page > 0) cards.push({
-    type: "image" as const, url: CAROUSEL_FALLBACK_IMAGE, text: "Voltar aos serviços anteriores",
+    type: "image" as const, url: CAROUSEL_FALLBACK_IMAGE, text: "",
     choices: [{ id: "svc_prev", title: "Página anterior" }],
   });
 
@@ -226,7 +227,7 @@ async function showServices(
     ]);
     return;
   }
-  await sendCarousel(sessionId, phone, "Vamos agendar! 💈\nEscolha o serviço que deseja realizar.", cards);
+  await sendCarousel(sessionId, phone, "", cards);
 }
 
 async function showProfessionals(
