@@ -238,6 +238,17 @@ export function SettingsPage() {
                   </div>
                 ))}
               </div>
+
+              <OpeningHoursCarouselSettings
+                companyId={currentUser.companyId}
+                openingHours={draft.openingHours}
+                urls={draft.whatsapp.openingHoursCarouselUrls ?? []}
+                photoUrl={draft.whatsapp.openingHoursPhotoUrl ?? ''}
+                onChange={(urls, photoUrl) => setDraft((prev) => ({
+                  ...prev,
+                  whatsapp: { ...prev.whatsapp, openingHoursCarouselUrls: urls, openingHoursPhotoUrl: photoUrl },
+                }))}
+              />
             </div>
           ) : null}
 
@@ -449,17 +460,6 @@ export function SettingsPage() {
                     whatsappGroupId: group?.id ?? '',
                     whatsappGroupName: group?.name ?? '',
                   },
-                }))}
-              />
-
-              <OpeningHoursCarouselSettings
-                companyId={currentUser.companyId}
-                openingHours={draft.openingHours}
-                urls={draft.whatsapp.openingHoursCarouselUrls ?? []}
-                photoUrl={draft.whatsapp.openingHoursPhotoUrl ?? ''}
-                onChange={(urls, photoUrl) => setDraft((prev) => ({
-                  ...prev,
-                  whatsapp: { ...prev.whatsapp, openingHoursCarouselUrls: urls, openingHoursPhotoUrl: photoUrl },
                 }))}
               />
 
