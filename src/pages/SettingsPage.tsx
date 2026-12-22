@@ -582,6 +582,20 @@ export function SettingsPage() {
                 <div key={key} className="space-y-2">
                   <label className="block text-xs font-semibold text-zinc-800">{label}</label>
                   <p className="text-[11px] text-zinc-500">{description}</p>
+                  {key === 'templateBotServices' ? (
+                    <label className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.whatsapp.templateBotServicesCarousel)}
+                        onChange={(e) => setDraft((prev) => ({
+                          ...prev,
+                          whatsapp: { ...prev.whatsapp, templateBotServicesCarousel: e.target.checked },
+                        }))}
+                        className="h-4 w-4 rounded border-zinc-300 text-zinc-900"
+                      />
+                      <span>Enviar serviços modelo carrossel</span>
+                    </label>
+                  ) : null}
                   <textarea
                     ref={(element) => { messageTextareas.current[key] = element; }}
                     rows={3}
