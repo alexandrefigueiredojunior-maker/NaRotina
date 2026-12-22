@@ -44,8 +44,6 @@ function makeArt(image: HTMLImageElement, day: WorkScheduleDay): Promise<Blob> {
   ctx.fillText(day.label.toUpperCase(), 540, 760);
   ctx.font = '500 64px Arial';
   ctx.fillText(day.active ? day.startTime + ' às ' + day.endTime : 'FECHADO', 540, 900);
-  ctx.font = '500 34px Arial';
-  ctx.fillText('Consulte nossos horários pelo WhatsApp', 540, 1190);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Falha ao gerar imagem.')), 'image/png'));
 }
 
