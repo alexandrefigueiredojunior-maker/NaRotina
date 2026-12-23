@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { NavSection, SettingsTab } from '../types/domain';
-import { ROLE_LABELS } from '../utils/formatters';
 import { ProfilePanel } from '../components/ProfilePanel';
 
 interface NavItem {
@@ -219,7 +218,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           >
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white truncate">{currentUser.name}</p>
-              <p className="text-xs text-zinc-400 truncate">{ROLE_LABELS[currentUser.role]}</p>
             </div>
           </button>
         </div>
@@ -423,9 +421,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               <div className="flex flex-col items-start text-left">
                 <span className="text-xs font-semibold text-zinc-900 leading-tight whitespace-nowrap">
                   {currentUser.name}
-                </span>
-                <span className="text-[11px] text-zinc-500 leading-tight whitespace-nowrap">
-                  {ROLE_LABELS[currentUser.role]}
                 </span>
               </div>
             </button>
